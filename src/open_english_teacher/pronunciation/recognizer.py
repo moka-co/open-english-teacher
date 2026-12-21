@@ -1,7 +1,7 @@
 """Phoneme recognition with wav2vec2 on the raw recording.
 
 torch and transformers are optional (`requirements-phonetic.txt`) and imported on first
-use. The model is read from the local cache only, so no turn starts a 2 GB download:
+use. The model is read from the local cache only, so no turn starts a 1.3 GB download:
 run `scripts/download_phonetic_assets.py` once.
 """
 

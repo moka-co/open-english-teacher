@@ -1,6 +1,6 @@
 """Download the phoneme model and the British dictionary used by the pronunciation check.
 
-About 2.3 GB from Hugging Face (into its cache) and 370 kB from GitHub (into `data/`).
+About 1.3 GB from Hugging Face (into its cache) and 370 kB from GitHub (into `data/`).
 Needs `pip install -r requirements-phonetic.txt`. Run once, by hand, from the project root.
 """
 

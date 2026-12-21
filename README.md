@@ -74,7 +74,7 @@ Then set `OPENROUTER_API_KEY` in `.env` and start the API (step 5) and the front
    python scripts/download_phonetic_assets.py
    ```
 
-   This downloads about 2.3 GB (the phoneme model) and the [Britfone](https://github.com/JoseLlarena/Britfone) British dictionary (MIT).
+   This downloads about 1.3 GB (the phoneme model) and the [Britfone](https://github.com/JoseLlarena/Britfone) British dictionary (MIT).
 
 7. Run backend linting and tests:
 
