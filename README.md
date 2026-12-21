@@ -45,18 +45,47 @@ An AI agent that helps you practise and improve your British English pronunciati
 
    Set your `OPENROUTER_API_KEY` in `.env`.
 
-4. Run the API server:
+4. Initialize the local SQLite database (creates `data/app.db` with empty tables):
+
+   ```bash
+   python scripts/init_db.py
+   ```
+
+5. Run the API server:
 
    ```bash
    uvicorn open_english_teacher.main:app --reload
    ```
 
-5. Run linting and tests:
+6. Run backend linting and tests:
 
    ```bash
    ruff check .
    ruff format --check .
    pytest
+   ```
+
+### Frontend
+
+1. Install dependencies:
+
+   ```bash
+   cd frontend
+   npm install
+   ```
+
+2. Run the Vite dev server (proxies `/api` and `/health` to `http://127.0.0.1:8000`):
+
+   ```bash
+   npm run dev
+   ```
+
+3. Run frontend linting, tests, and build:
+
+   ```bash
+   npm run lint
+   npm test
+   npm run build
    ```
 
 ## License

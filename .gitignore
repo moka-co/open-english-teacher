@@ -254,3 +254,5 @@ frontend/dist/
 .env.*
 !.env.example
 
+# TypeScript build cache
+*.tsbuildinfo
