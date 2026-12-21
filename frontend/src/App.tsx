@@ -4,7 +4,6 @@ import {
   ChatApiError,
   type ChatMessage,
   sendChatMessages,
-  startPracticeSession,
 } from "./api/chat";
 import { MarkdownMessage } from "./components/MarkdownMessage";
 
@@ -14,10 +13,6 @@ interface ChatErrorState {
   message: string;
   tip?: string;
 }
-
-const SUGGESTED_PROMPT = "Let's practise B2 travel pronunciation";
-const PHRASE_REQUEST_PROMPT =
-  "Yes, please give me a British English phrase to say out loud.";
 
 const NAV_ITEMS: { id: SidebarSection; label: string }[] = [
   { id: "home", label: "Home" },
@@ -85,24 +80,6 @@ export default function App() {
         ...prev,
         { role: "assistant", content: data.reply },
       ]);
-    } catch (err) {
-      applyApiError(err);
-    } finally {
-      setIsLoading(false);
-    }
-  }
-
-  async function handleStartPractice() {
-    if (isLoading) {
-      return;
-    }
-    setError(null);
-    setIsLoading(true);
-
-    try {
-      const data = await startPracticeSession();
-      setActiveModel(data.model);
-      setMessages([{ role: "assistant", content: data.reply }]);
     } catch (err) {
       applyApiError(err);
     } finally {
@@ -203,36 +180,9 @@ export default function App() {
             <div className="flex-1 overflow-y-auto px-8 py-6">
               <div className="mx-auto flex max-w-3xl flex-col gap-4">
                 {messages.length === 0 ? (
-                  <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-                    <h2 className="text-base font-semibold text-slate-900">
-                      Start your British English session
-                    </h2>
-                    <p className="mt-2 text-sm text-slate-600">
-                      Practise Cambridge B2 First vocabulary and pronunciation
-                      with your AI tutor. Try starting with:
-                    </p>
-                    <p className="mt-3 rounded-lg border border-blue-100 bg-blue-50 px-3.5 py-2.5 text-sm font-medium text-blue-800">
-                      &ldquo;{SUGGESTED_PROMPT}&rdquo;
-                    </p>
-                    <div className="mt-4 flex flex-wrap gap-3">
-                      <button
-                        type="button"
-                        disabled={isLoading}
-                        onClick={() => void handleStartPractice()}
-                        className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
-                      >
-                        Start practice
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isLoading}
-                        onClick={() => void submitMessage(PHRASE_REQUEST_PROMPT)}
-                        className="rounded-xl border border-blue-200 bg-white px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400"
-                      >
-                        Give me a phrase to say out loud
-                      </button>
-                    </div>
-                  </section>
+                  <p className="py-16 text-center text-sm text-slate-500">
+                    Chat with your English tutor to start practising.
+                  </p>
                 ) : (
                   messages.map((message, index) => {
                     const isUser = message.role === "user";
@@ -275,18 +225,6 @@ export default function App() {
                   </div>
                 )}
 
-                {messages.length > 0 && !isLoading && (
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void submitMessage(PHRASE_REQUEST_PROMPT)}
-                      className="rounded-full border border-blue-200 bg-white px-3.5 py-1.5 text-xs font-medium text-blue-700 transition hover:bg-blue-50"
-                    >
-                      Give me a phrase to say out loud
-                    </button>
-                  </div>
-                )}
-
                 {error && (
                   <div
                     role="alert"
@@ -310,7 +248,7 @@ export default function App() {
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder={`Ask your tutor... e.g. "${SUGGESTED_PROMPT}"`}
+                  placeholder="Message your English tutor..."
                   className="flex-1 resize-none rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
                 />
                 <button

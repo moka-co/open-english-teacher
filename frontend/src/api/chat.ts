@@ -79,7 +79,3 @@ export async function sendChatMessages(
 ): Promise<ChatResponse> {
   return postTutorEndpoint("/api/chat", { messages });
 }
-
-export async function startPracticeSession(): Promise<ChatResponse> {
-  return postTutorEndpoint("/api/session/start");
-}
