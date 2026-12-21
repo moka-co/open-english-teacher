@@ -120,3 +120,7 @@ The voice installed on your computer may differ, so the new file may not be iden
 - **American spelling in transcripts.** The model has written "practice" (verb) and "traveling".
 - **Speed.** The times above are well over 3 seconds.
 - **Replies are text only.** The tutor does not speak.
+
+## Replaying a recording
+
+Each voice message has a **Replay** button. It calls `GET /api/voice/recordings/{filename}`, which returns the stored, silence-trimmed WAV from `data/audio/`. Only file names the app generates are accepted. The chat history keeps each recording's `audio_path`, so replay also works on earlier chats. Voice messages saved before this feature have no button.

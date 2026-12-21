@@ -108,7 +108,8 @@ export default function App() {
       const data = await sendVoiceChat(wavBase64, priorMessages, activeSessionId);
       setActiveModel(data.model);
       setMessages((prev) => [
-        ...prev,
+        ...prev.slice(0, -1),
+        { ...prev[prev.length - 1], audio_path: data.audio_path },
         { role: "assistant", content: data.reply },
       ]);
       refreshSessionList();

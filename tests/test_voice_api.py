@@ -187,7 +187,11 @@ def test_voice_chat_endpoint_when_session_id_sent_saves_turn_in_chat_history(
 
     # Assert
     assert resumed["messages"] == [
-        {"role": "user", "content": "\U0001f3a4 Voice message"},
+        {
+            "role": "user",
+            "content": "\U0001f3a4 Voice message",
+            "audio_path": resumed["messages"][0]["audio_path"],
+        },
         {"role": "assistant", "content": 'Transcript: "Hello tutor"\n\nGreat effort!'},
     ]
     agent_log = (tmp_path / "logs" / "agent_calls.jsonl").read_text(encoding="utf-8")

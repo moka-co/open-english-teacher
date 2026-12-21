@@ -583,6 +583,9 @@ test("test_voice_chat_when_mic_toggled_twice_sends_wav_and_displays_tutor_reply"
   // Assert
   expect(await screen.findByText("🎤 Voice message")).toBeVisible();
   expect(await screen.findByText(/Clear pronunciation!/)).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Replay recording" }),
+  ).toBeVisible();
   await waitFor(() => {
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/voice/chat",
