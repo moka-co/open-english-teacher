@@ -110,6 +110,20 @@ def test_split_examples_when_malformed_or_absent_returns_clean_reply_and_empty_l
     assert malformed_examples == []
 
 
+def test_split_examples_when_line_wrapped_in_backticks_strips_and_parses_examples() -> None:
+    # Arrange
+    reply = (
+        'Try saying this word clearly:\n\n`Examples: ["thought", "Could you check, please?"]`  \n'
+    )
+
+    # Act
+    cleaned_reply, examples = split_examples(reply)
+
+    # Assert
+    assert cleaned_reply == "Try saying this word clearly:"
+    assert examples == ["thought", "Could you check, please?"]
+
+
 def test_chat_endpoint_when_tutor_includes_examples_strips_line_and_persists_in_session(
     tmp_path: Path,
 ) -> None:

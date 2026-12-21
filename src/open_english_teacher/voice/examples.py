@@ -18,7 +18,10 @@ def split_examples(reply: str) -> tuple[str, list[str]]:
         return reply, []
 
     head, _, last_line = stripped.rpartition("\n")
-    match = _EXAMPLES_LINE.match(last_line)
+    candidate_line = last_line.strip()
+    if len(candidate_line) >= 2 and candidate_line.startswith("`") and candidate_line.endswith("`"):
+        candidate_line = candidate_line[1:-1].strip()
+    match = _EXAMPLES_LINE.match(candidate_line)
     if not match:
         return reply, []
 
