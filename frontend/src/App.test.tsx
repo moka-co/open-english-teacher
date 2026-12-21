@@ -158,3 +158,42 @@ test("test_home_when_start_practice_clicked_fetches_opening_tutor_prompt", async
     screen.getByRole("button", { name: "Give me a phrase to say out loud" }),
   ).toBeVisible();
 });
+
+
+test("test_chat_when_tutor_returns_markdown_renders_formatted_elements", async () => {
+  // Arrange
+  const markdownReply = [
+    "Here is your sentence:",
+    "",
+    '**"Although the weather was rather miserable."**',
+    "",
+    "* **rather:** Long ah sound.",
+    "* **thoroughly:** Unstressed ending.",
+  ].join("\n");
+
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      reply: markdownReply,
+      model: "google/gemini-3.8-flash",
+    }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  const input = screen.getByRole("textbox");
+  const sendButton = screen.getByRole("button", { name: "Send" });
+
+  // Act
+  fireEvent.change(input, { target: { value: "Give me a sentence" } });
+  fireEvent.click(sendButton);
+
+  // Assert
+  const sentenceText = await screen.findByText(
+    '"Although the weather was rather miserable."',
+  );
+  expect(sentenceText.closest("strong")).not.toBeNull();
+  expect(screen.queryByText(/\*\*rather:\*\*/)).toBeNull();
+  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+});

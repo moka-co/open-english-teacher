@@ -6,6 +6,7 @@ import {
   sendChatMessages,
   startPracticeSession,
 } from "./api/chat";
+import { MarkdownMessage } from "./components/MarkdownMessage";
 
 type SidebarSection = "home" | "review" | "statistics";
 
@@ -246,13 +247,17 @@ export default function App() {
                           {isUser ? "You" : "Tutor"}
                         </span>
                         <div
-                          className={`max-w-xl whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                          className={`max-w-xl rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                             isUser
-                              ? "bg-blue-600 text-white"
+                              ? "whitespace-pre-wrap bg-blue-600 text-white"
                               : "border border-slate-200 bg-white text-slate-800 shadow-xs"
                           }`}
                         >
-                          {message.content}
+                          {isUser ? (
+                            message.content
+                          ) : (
+                            <MarkdownMessage content={message.content} />
+                          )}
                         </div>
                       </div>
                     );
