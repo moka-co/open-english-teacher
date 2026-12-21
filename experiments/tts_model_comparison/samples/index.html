@@ -1,0 +1,1084 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>British English TTS Comparison — Open English Teacher</title>
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-muted: #f1f5f9;
+        --border: #e2e8f0;
+        --border-strong: #cbd5e1;
+        --text: #0f172a;
+        --text-muted: #475569;
+        --text-subtle: #64748b;
+        --blue: #2563eb;
+        --blue-hover: #1d4ed8;
+        --blue-soft: #eff6ff;
+        --blue-border: #bfdbfe;
+        --red-soft: #fef2f2;
+        --red-border: #fecaca;
+        --red-text: #991b1b;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+      }
+
+      header {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        padding: 1.25rem 1.5rem;
+      }
+
+      .container {
+        max-width: 1180px;
+        margin: 0 auto;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 1.35rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+
+      .subtitle {
+        margin: 0.25rem 0 0;
+        font-size: 0.9rem;
+        color: var(--text-muted);
+      }
+
+      .toolbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: rgba(255, 255, 255, 0.95);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--border);
+        padding: 0.85rem 1.5rem;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+      }
+
+      .toolbar-grid {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.85rem;
+      }
+
+      .control-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .group-label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--text-subtle);
+        margin-right: 0.25rem;
+      }
+
+      button {
+        font: inherit;
+        cursor: pointer;
+      }
+
+      .pill-btn {
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        color: var(--text-muted);
+        padding: 0.35rem 0.75rem;
+        border-radius: 999px;
+        font-size: 0.82rem;
+        font-weight: 500;
+        transition: all 0.15s ease;
+      }
+
+      .pill-btn:hover {
+        border-color: var(--blue);
+        color: var(--blue);
+      }
+
+      .pill-btn.active {
+        background: var(--blue);
+        border-color: var(--blue);
+        color: #ffffff;
+      }
+
+      .voice-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.3rem 0.65rem;
+        border-radius: 0.5rem;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        font-size: 0.8rem;
+        color: var(--text);
+        user-select: none;
+        cursor: pointer;
+      }
+
+      .voice-toggle input {
+        accent-color: var(--blue);
+        margin: 0;
+      }
+
+      .stop-btn {
+        border: 1px solid var(--red-border);
+        background: var(--red-soft);
+        color: var(--red-text);
+        padding: 0.35rem 0.8rem;
+        border-radius: 0.5rem;
+        font-size: 0.82rem;
+        font-weight: 600;
+      }
+
+      .stop-btn:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+
+      main {
+        padding: 1.5rem;
+      }
+
+      .summary-panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 0.85rem;
+        padding: 1rem 1.25rem;
+        margin-bottom: 1.5rem;
+      }
+
+      .summary-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        margin-bottom: 0.75rem;
+      }
+
+      .summary-title {
+        font-size: 0.95rem;
+        font-weight: 600;
+        margin: 0;
+      }
+
+      .summary-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.83rem;
+      }
+
+      .summary-table th,
+      .summary-table td {
+        text-align: left;
+        padding: 0.45rem 0.6rem;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .summary-table th {
+        color: var(--text-subtle);
+        font-weight: 600;
+        font-size: 0.76rem;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+
+      .summary-table tr:last-child td {
+        border-bottom: none;
+      }
+
+      .vote-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 1.6rem;
+        padding: 0.1rem 0.45rem;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 0.78rem;
+        background: var(--surface-muted);
+        color: var(--text-muted);
+      }
+
+      .vote-badge.has-votes {
+        background: var(--blue-soft);
+        color: var(--blue);
+        border: 1px solid var(--blue-border);
+      }
+
+      .section-heading {
+        margin: 1.75rem 0 0.85rem;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 0.45rem;
+      }
+
+      .section-heading h2 {
+        margin: 0;
+        font-size: 1.1rem;
+        font-weight: 700;
+      }
+
+      .section-heading span {
+        font-size: 0.82rem;
+        color: var(--text-subtle);
+      }
+
+      .sample-group {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 0.9rem;
+        padding: 1.15rem 1.25rem;
+        margin-bottom: 1.1rem;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+      }
+
+      .sample-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.75rem;
+        margin-bottom: 0.95rem;
+      }
+
+      .sample-id {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--blue);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+
+      .sample-text {
+        margin: 0.15rem 0 0.25rem;
+        font-size: 1.12rem;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .sample-note {
+        margin: 0;
+        font-size: 0.82rem;
+        color: var(--text-subtle);
+      }
+
+      .seq-btn {
+        border: 1px solid var(--blue-border);
+        background: var(--blue-soft);
+        color: var(--blue);
+        padding: 0.45rem 0.85rem;
+        border-radius: 0.55rem;
+        font-size: 0.82rem;
+        font-weight: 600;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+      }
+
+      .seq-btn:hover {
+        background: var(--blue);
+        border-color: var(--blue);
+        color: #ffffff;
+      }
+
+      .seq-btn.playing {
+        background: var(--blue);
+        border-color: var(--blue);
+        color: #ffffff;
+      }
+
+      .voices-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
+        gap: 0.75rem;
+      }
+
+      .voice-card {
+        border: 1px solid var(--border);
+        border-radius: 0.75rem;
+        padding: 0.8rem;
+        background: var(--bg);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0.65rem;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+      }
+
+      .voice-card.is-playing {
+        border-color: var(--blue);
+        background: var(--blue-soft);
+        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+      }
+
+      .voice-card.is-favorite {
+        border-color: var(--blue);
+        background: #ffffff;
+      }
+
+      .voice-card-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.4rem;
+      }
+
+      .tier-tag {
+        display: inline-block;
+        font-size: 0.68rem;
+        font-weight: 700;
+        padding: 0.1rem 0.42rem;
+        border-radius: 0.35rem;
+        background: var(--surface-muted);
+        color: var(--text-muted);
+        border: 1px solid var(--border);
+      }
+
+      .voice-name {
+        margin: 0.25rem 0 0;
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .fav-btn {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-subtle);
+        border-radius: 0.45rem;
+        padding: 0.2rem 0.48rem;
+        font-size: 0.76rem;
+        font-weight: 600;
+        transition: all 0.15s ease;
+      }
+
+      .fav-btn:hover {
+        border-color: var(--blue);
+        color: var(--blue);
+      }
+
+      .fav-btn.selected {
+        background: var(--blue);
+        border-color: var(--blue);
+        color: #ffffff;
+      }
+
+      .play-btn {
+        width: 100%;
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        color: var(--text);
+        border-radius: 0.55rem;
+        padding: 0.48rem 0.7rem;
+        font-size: 0.84rem;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        transition: all 0.15s ease;
+      }
+
+      .play-btn:hover {
+        border-color: var(--blue);
+        color: var(--blue);
+      }
+
+      .voice-card.is-playing .play-btn {
+        background: var(--blue);
+        border-color: var(--blue);
+        color: #ffffff;
+      }
+
+      .progress-track {
+        height: 4px;
+        width: 100%;
+        background: var(--border);
+        border-radius: 999px;
+        overflow: hidden;
+      }
+
+      .progress-bar {
+        height: 100%;
+        width: 0%;
+        background: var(--blue);
+        transition: width 0.08s linear;
+      }
+
+      .meta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.74rem;
+        color: var(--text-subtle);
+      }
+
+      .warn-chip {
+        color: var(--red-text);
+        background: var(--red-soft);
+        border: 1px solid var(--red-border);
+        padding: 0.05rem 0.35rem;
+        border-radius: 0.3rem;
+        font-weight: 600;
+      }
+
+      .reset-link {
+        border: none;
+        background: none;
+        color: var(--text-subtle);
+        font-size: 0.78rem;
+        text-decoration: underline;
+        padding: 0;
+      }
+
+      .reset-link:hover {
+        color: var(--blue);
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="container">
+        <h1>British English TTS Listening Comparison</h1>
+        <p class="subtitle">
+          Compare local ONNX voices (A1 Piper, A2 Kokoro), online Edge TTS (B), and cloud OpenRouter (C) side-by-side by ear.
+        </p>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="container toolbar-grid">
+        <div class="control-group" id="kind-filters">
+          <span class="group-label">Show</span>
+          <button type="button" class="pill-btn active" data-kind="all">All (7)</button>
+          <button type="button" class="pill-btn" data-kind="word">Words (3)</button>
+          <button type="button" class="pill-btn" data-kind="sentence">Sentences (4)</button>
+        </div>
+
+        <div class="control-group" id="voice-toggles">
+          <span class="group-label">Voices</span>
+        </div>
+
+        <div class="control-group">
+          <span class="group-label">Speed</span>
+          <button type="button" class="pill-btn active" data-speed="1">1.0×</button>
+          <button type="button" class="pill-btn" data-speed="0.8">0.8×</button>
+          <button type="button" class="pill-btn" data-speed="0.65">0.65×</button>
+          <button type="button" class="stop-btn" id="stop-all-btn" disabled>■ Stop</button>
+        </div>
+      </div>
+    </div>
+
+    <main class="container">
+      <section class="summary-panel">
+        <div class="summary-header">
+          <h2 class="summary-title">Model Summary &amp; Your Ear-Test Votes</h2>
+          <button type="button" class="reset-link" id="reset-votes-btn">Reset my votes</button>
+        </div>
+        <div style="overflow-x: auto">
+          <table class="summary-table">
+            <thead>
+              <tr>
+                <th>Option</th>
+                <th>Voice</th>
+                <th>Weights</th>
+                <th>Avg Word</th>
+                <th>Avg Sentence</th>
+                <th>Phonetic / Runtime Notes</th>
+                <th>Your Votes</th>
+              </tr>
+            </thead>
+            <tbody id="summary-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div id="groups-root"></div>
+    </main>
+
+    <script>
+      const VOICES = [
+        {
+          slug: "A1_piper_alba",
+          tier: "A1 · Local ONNX",
+          shortName: "Piper Alba (medium)",
+          weights: "60.3 MB",
+          avgWord: "0.15 s",
+          avgSentence: "0.31 s",
+          notes: "Fastest offline (MIT), Scottish rhotic accent (/ɚ/ in afternoons)",
+        },
+        {
+          slug: "A1_piper_cori",
+          tier: "A1 · Local ONNX",
+          shortName: "Piper Cori (high)",
+          weights: "108.9 MB",
+          avgWord: "0.39 s",
+          avgSentence: "1.65 s",
+          notes: "Fast offline Southern British (MIT), non-rhotic",
+        },
+        {
+          slug: "A2_kokoro_emma",
+          tier: "A2 · Local ONNX",
+          shortName: "Kokoro-82M Emma",
+          weights: "337.4 MB",
+          avgWord: "1.12 s",
+          avgSentence: "3.40 s",
+          notes: "Natural on sentences, but broken on isolated single words ('thought', 'comfortable', 'thoroughly')",
+        },
+        {
+          slug: "B_edge_sonia",
+          tier: "B · Online Free",
+          shortName: "Edge SoniaNeural",
+          weights: "0 MB",
+          avgWord: "1.09 s",
+          avgSentence: "1.11 s",
+          notes: "Closest RP match to Britfone; needs internet on uncached phrases",
+        },
+        {
+          slug: "C_openrouter_gpt_audio_mini",
+          tier: "C · Cloud API",
+          shortName: "OpenRouter GPT-Audio-Mini",
+          weights: "0 MB",
+          avgWord: "2.40 s",
+          avgSentence: "7.57 s*",
+          notes: "Paid tokens, SSE stall on clip 05 (22.5s), American /sk/ in schedule",
+        },
+      ];
+
+      const SAMPLES = [
+        {
+          id: "01_word_thought",
+          kind: "word",
+          label: "Word 1",
+          text: "thought",
+          focus: "Listen for voiceless /θ/ and long British THOUGHT vowel /ɔː/ (non-rhotic).",
+          clips: {
+            A1_piper_alba: { file: "01_word_thought__A1_piper_alba.wav", seconds: 0.2, kb: 33.5 },
+            A1_piper_cori: { file: "01_word_thought__A1_piper_cori.wav", seconds: 0.38, kb: 28.5 },
+            A2_kokoro_emma: {
+              file: "01_word_thought__A2_kokoro_emma.wav",
+              seconds: 1.11,
+              kb: 26.2,
+              warn: "bad single word",
+            },
+            B_edge_sonia: { file: "01_word_thought__B_edge_sonia.mp3", seconds: 0.99, kb: 11.0 },
+            C_openrouter_gpt_audio_mini: { file: "01_word_thought__C_openrouter_gpt_audio_mini.wav", seconds: 3.27, kb: 77.4 },
+          },
+        },
+        {
+          id: "02_word_comfortable",
+          kind: "word",
+          label: "Word 2",
+          text: "comfortable",
+          focus: "Listen for natural British 3-syllable compression /ˈkʌmftəbəl/ vs stiff 4-syllable reading.",
+          clips: {
+            A1_piper_alba: { file: "02_word_comfortable__A1_piper_alba.wav", seconds: 0.16, kb: 43.0 },
+            A1_piper_cori: { file: "02_word_comfortable__A1_piper_cori.wav", seconds: 0.45, kb: 35.0 },
+            A2_kokoro_emma: {
+              file: "02_word_comfortable__A2_kokoro_emma.wav",
+              seconds: 1.23,
+              kb: 34.0,
+              warn: "bad single word",
+            },
+            B_edge_sonia: { file: "02_word_comfortable__B_edge_sonia.mp3", seconds: 1.27, kb: 11.0 },
+            C_openrouter_gpt_audio_mini: { file: "02_word_comfortable__C_openrouter_gpt_audio_mini.wav", seconds: 2.06, kb: 65.7 },
+          },
+        },
+        {
+          id: "03_word_thoroughly",
+          kind: "word",
+          label: "Word 3",
+          text: "thoroughly",
+          focus: "Listen for British /ˈθʌrəli/ (STRUT vowel /ʌ/, not American /ˈθɜːroʊli/).",
+          clips: {
+            A1_piper_alba: { file: "03_word_thoroughly__A1_piper_alba.wav", seconds: 0.11, kb: 40.0 },
+            A1_piper_cori: { file: "03_word_thoroughly__A1_piper_cori.wav", seconds: 0.34, kb: 28.5 },
+            A2_kokoro_emma: { file: "03_word_thoroughly__A2_kokoro_emma.wav", seconds: 1.02, kb: 32.0 },
+            B_edge_sonia: { file: "03_word_thoroughly__B_edge_sonia.mp3", seconds: 1.0, kb: 11.0 },
+            C_openrouter_gpt_audio_mini: { file: "03_word_thoroughly__C_openrouter_gpt_audio_mini.wav", seconds: 1.86, kb: 46.9 },
+          },
+        },
+        {
+          id: "04_easy_train",
+          kind: "sentence",
+          label: "Sentence 1 · Easy",
+          text: "I usually catch the early train to work.",
+          focus: "Listen for non-rhotic 'early' /ˈɜːli/ and 'work' /wɜːk/, plus weak 'to' /tə/.",
+          clips: {
+            A1_piper_alba: { file: "04_easy_train__A1_piper_alba.wav", seconds: 0.19, kb: 107.0 },
+            A1_piper_cori: { file: "04_easy_train__A1_piper_cori.wav", seconds: 1.01, kb: 101.0 },
+            A2_kokoro_emma: { file: "04_easy_train__A2_kokoro_emma.wav", seconds: 2.21, kb: 108.0 },
+            B_edge_sonia: { file: "04_easy_train__B_edge_sonia.mp3", seconds: 1.02, kb: 19.8 },
+            C_openrouter_gpt_audio_mini: { file: "04_easy_train__C_openrouter_gpt_audio_mini.wav", seconds: 2.47, kb: 171.1 },
+          },
+        },
+        {
+          id: "05_medium_weather",
+          kind: "sentence",
+          label: "Sentence 2 · Medium",
+          text: "Although the weather was awful, we thoroughly enjoyed our weekend in Brighton.",
+          focus: "Listen for voiced /ð/ in 'Although'/'weather', non-rhotic 'weather', and clause intonation.",
+          clips: {
+            A1_piper_alba: { file: "05_medium_weather__A1_piper_alba.wav", seconds: 0.33, kb: 192.0 },
+            A1_piper_cori: { file: "05_medium_weather__A1_piper_cori.wav", seconds: 1.62, kb: 176.5 },
+            A2_kokoro_emma: { file: "05_medium_weather__A2_kokoro_emma.wav", seconds: 3.48, kb: 192.0 },
+            B_edge_sonia: { file: "05_medium_weather__B_edge_sonia.mp3", seconds: 1.11, kb: 29.7 },
+            C_openrouter_gpt_audio_mini: {
+              file: "05_medium_weather__C_openrouter_gpt_audio_mini.wav",
+              seconds: 22.5,
+              kb: 267.2,
+              warn: "22.5s stall",
+            },
+          },
+        },
+        {
+          id: "06_medium_schedule",
+          kind: "sentence",
+          label: "Sentence 3 · Medium (British RP Acid Test)",
+          text: "Could you check the schedule to see whether the museum opens on Thursday afternoons?",
+          focus: "Listen for British 'schedule' (/ˈʃɛdjuːl/ with 'sh') vs American /ˈskɛdʒuːl/, and 'afternoons' /ˌɑːftəˈnuːnz/.",
+          clips: {
+            A1_piper_alba: { file: "06_medium_schedule__A1_piper_alba.wav", seconds: 0.3, kb: 180.5 },
+            A1_piper_cori: { file: "06_medium_schedule__A1_piper_cori.wav", seconds: 1.64, kb: 179.0 },
+            A2_kokoro_emma: { file: "06_medium_schedule__A2_kokoro_emma.wav", seconds: 3.73, kb: 193.0 },
+            B_edge_sonia: { file: "06_medium_schedule__B_edge_sonia.mp3", seconds: 1.08, kb: 32.3 },
+            C_openrouter_gpt_audio_mini: {
+              file: "06_medium_schedule__C_openrouter_gpt_audio_mini.wav",
+              seconds: 2.89,
+              kb: 316.4,
+              warn: "US /sk/",
+            },
+          },
+        },
+        {
+          id: "07_hard_pronunciation",
+          kind: "sentence",
+          label: "Sentence 4 · Hard",
+          text: "Many tourists find British pronunciation surprisingly difficult when words are spoken quickly.",
+          focus: "Listen for natural B2 pacing on longer sentences, 'tourists', 'pronunciation', and 'surprisingly'.",
+          clips: {
+            A1_piper_alba: { file: "07_hard_pronunciation__A1_piper_alba.wav", seconds: 0.41, kb: 250.0 },
+            A1_piper_cori: { file: "07_hard_pronunciation__A1_piper_cori.wav", seconds: 2.34, kb: 247.0 },
+            A2_kokoro_emma: { file: "07_hard_pronunciation__A2_kokoro_emma.wav", seconds: 4.2, kb: 246.0 },
+            B_edge_sonia: { file: "07_hard_pronunciation__B_edge_sonia.mp3", seconds: 1.25, kb: 38.8 },
+            C_openrouter_gpt_audio_mini: { file: "07_hard_pronunciation__C_openrouter_gpt_audio_mini.wav", seconds: 2.43, kb: 309.4 },
+          },
+        },
+      ];
+
+      const STORAGE_KEY = "oet_tts_comparison_votes_v1";
+      let votes = {};
+      try {
+        votes = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
+      } catch {
+        votes = {};
+      }
+
+      let kindFilter = "all";
+      let playbackRate = 1.0;
+      const enabledVoices = new Set(VOICES.map((v) => v.slug));
+
+      let currentAudio = null;
+      let currentKey = null; // `${sampleId}__${voiceSlug}`
+      let activeSequenceSampleId = null;
+      let sequenceTimer = null;
+      let progressRaf = null;
+
+      function saveVotes() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(votes));
+        } catch {
+          // Ignore storage restrictions on some file:// setups
+        }
+      }
+
+      function stopPlayback() {
+        if (sequenceTimer) {
+          clearTimeout(sequenceTimer);
+          sequenceTimer = null;
+        }
+        activeSequenceSampleId = null;
+        if (progressRaf) {
+          cancelAnimationFrame(progressRaf);
+          progressRaf = null;
+        }
+        if (currentAudio) {
+          currentAudio.onended = null;
+          currentAudio.onerror = null;
+          currentAudio.pause();
+          currentAudio = null;
+        }
+        currentKey = null;
+        updatePlaybackUI();
+      }
+
+      function playClip(sampleId, voiceSlug, onFinished) {
+        const sample = SAMPLES.find((s) => s.id === sampleId);
+        const clip = sample?.clips[voiceSlug];
+        if (!clip) return;
+
+        const key = `${sampleId}__${voiceSlug}`;
+        if (currentKey === key && !onFinished) {
+          stopPlayback();
+          return;
+        }
+
+        if (currentAudio) {
+          currentAudio.onended = null;
+          currentAudio.onerror = null;
+          currentAudio.pause();
+        }
+        if (progressRaf) {
+          cancelAnimationFrame(progressRaf);
+          progressRaf = null;
+        }
+
+        const audio = new Audio(`./${clip.file}`);
+        audio.playbackRate = playbackRate;
+        currentAudio = audio;
+        currentKey = key;
+        updatePlaybackUI();
+
+        const tick = () => {
+          if (currentAudio !== audio) return;
+          const bar = document.querySelector(`[data-progress="${key}"]`);
+          if (bar && audio.duration > 0) {
+            const pct = Math.min(100, (audio.currentTime / audio.duration) * 100);
+            bar.style.width = `${pct}%`;
+          }
+          progressRaf = requestAnimationFrame(tick);
+        };
+        progressRaf = requestAnimationFrame(tick);
+
+        audio.onended = () => {
+          const bar = document.querySelector(`[data-progress="${key}"]`);
+          if (bar) bar.style.width = "100%";
+          currentAudio = null;
+          currentKey = null;
+          if (onFinished) {
+            onFinished();
+          } else {
+            activeSequenceSampleId = null;
+            updatePlaybackUI();
+          }
+        };
+
+        audio.onerror = () => {
+          currentAudio = null;
+          currentKey = null;
+          activeSequenceSampleId = null;
+          updatePlaybackUI();
+          alert(`Could not load ./${clip.file}`);
+        };
+
+        audio.play().catch(() => {
+          stopPlayback();
+        });
+      }
+
+      function playSequence(sampleId) {
+        if (activeSequenceSampleId === sampleId) {
+          stopPlayback();
+          return;
+        }
+        stopPlayback();
+        const queue = VOICES.map((v) => v.slug).filter((slug) => enabledVoices.has(slug));
+        if (queue.length === 0) return;
+
+        activeSequenceSampleId = sampleId;
+        let idx = 0;
+
+        const next = () => {
+          if (activeSequenceSampleId !== sampleId) return;
+          if (idx >= queue.length) {
+            activeSequenceSampleId = null;
+            updatePlaybackUI();
+            return;
+          }
+          const slug = queue[idx++];
+          playClip(sampleId, slug, () => {
+            updatePlaybackUI();
+            sequenceTimer = setTimeout(next, 450);
+          });
+        };
+
+        next();
+      }
+
+      function toggleVote(sampleId, voiceSlug) {
+        if (votes[sampleId] === voiceSlug) {
+          delete votes[sampleId];
+        } else {
+          votes[sampleId] = voiceSlug;
+        }
+        saveVotes();
+        renderSummary();
+        updateVoteUI();
+      }
+
+      function renderVoiceToggles() {
+        const root = document.getElementById("voice-toggles");
+        VOICES.forEach((voice) => {
+          const label = document.createElement("label");
+          label.className = "voice-toggle";
+          const input = document.createElement("input");
+          input.type = "checkbox";
+          input.checked = enabledVoices.has(voice.slug);
+          input.addEventListener("change", () => {
+            if (input.checked) {
+              enabledVoices.add(voice.slug);
+            } else {
+              enabledVoices.delete(voice.slug);
+              if (currentKey && currentKey.endsWith(`__${voice.slug}`)) {
+                stopPlayback();
+              }
+            }
+            renderGroups();
+          });
+          const span = document.createElement("span");
+          span.textContent = voice.shortName;
+          label.append(input, span);
+          root.appendChild(label);
+        });
+      }
+
+      function renderSummary() {
+        const counts = {};
+        VOICES.forEach((v) => (counts[v.slug] = 0));
+        Object.values(votes).forEach((slug) => {
+          if (counts[slug] !== undefined) counts[slug] += 1;
+        });
+
+        const tbody = document.getElementById("summary-tbody");
+        tbody.innerHTML = "";
+        VOICES.forEach((voice) => {
+          const tr = document.createElement("tr");
+          const count = counts[voice.slug];
+          tr.innerHTML = `
+            <td><span class="tier-tag">${voice.tier}</span></td>
+            <td><strong>${voice.shortName}</strong></td>
+            <td>${voice.weights}</td>
+            <td>${voice.avgWord}</td>
+            <td>${voice.avgSentence}</td>
+            <td>${voice.notes}</td>
+            <td><span class="vote-badge ${count > 0 ? "has-votes" : ""}">${count} / ${SAMPLES.length}</span></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      function buildSampleCard(sample) {
+        const visibleVoices = VOICES.filter((v) => enabledVoices.has(v.slug));
+        const wrapper = document.createElement("article");
+        wrapper.className = "sample-group";
+
+        const cardsHtml = visibleVoices
+          .map((voice) => {
+            const clip = sample.clips[voice.slug];
+            const key = `${sample.id}__${voice.slug}`;
+            const isFav = votes[sample.id] === voice.slug;
+            const warnHtml = clip.warn ? `<span class="warn-chip">${clip.warn}</span>` : "";
+            return `
+              <div class="voice-card ${isFav ? "is-favorite" : ""}" data-card="${key}">
+                <div>
+                  <div class="voice-card-header">
+                    <span class="tier-tag">${voice.tier}</span>
+                    <button
+                      type="button"
+                      class="fav-btn ${isFav ? "selected" : ""}"
+                      data-vote-sample="${sample.id}"
+                      data-vote-voice="${voice.slug}"
+                      title="Mark as your favorite voice for this phrase"
+                    >${isFav ? "★ Picked" : "☆ Pick"}</button>
+                  </div>
+                  <p class="voice-name">${voice.shortName}</p>
+                </div>
+
+                <div>
+                  <button
+                    type="button"
+                    class="play-btn"
+                    data-play-sample="${sample.id}"
+                    data-play-voice="${voice.slug}"
+                  >▶ Play</button>
+                  <div class="progress-track" style="margin-top: 0.45rem">
+                    <div class="progress-bar" data-progress="${key}"></div>
+                  </div>
+                  <div class="meta-row" style="margin-top: 0.4rem">
+                    <span>Gen: <strong>${clip.seconds.toFixed(2)}s</strong> ${warnHtml}</span>
+                    <span>${clip.kb.toFixed(0)} kB</span>
+                  </div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        wrapper.innerHTML = `
+          <div class="sample-top">
+            <div>
+              <div class="sample-id">${sample.label}</div>
+              <p class="sample-text">“${sample.text}”</p>
+              <p class="sample-note">${sample.focus}</p>
+            </div>
+            <button type="button" class="seq-btn" data-seq="${sample.id}">
+              ▶ Compare all (${visibleVoices.length})
+            </button>
+          </div>
+          <div class="voices-grid">${cardsHtml}</div>
+        `;
+
+        return wrapper;
+      }
+
+      function renderGroups() {
+        const root = document.getElementById("groups-root");
+        root.innerHTML = "";
+
+        const sections = [
+          { kind: "word", title: "Part 1: Tricky Single Words", hint: "Isolated British RP vowel & consonant checks" },
+          { kind: "sentence", title: "Part 2: Cambridge B2 First Sentences", hint: "Natural rhythm, linking, weak forms, and prosody" },
+        ];
+
+        sections.forEach((sec) => {
+          if (kindFilter !== "all" && kindFilter !== sec.kind) return;
+          const items = SAMPLES.filter((s) => s.kind === sec.kind);
+          const heading = document.createElement("div");
+          heading.className = "section-heading";
+          heading.innerHTML = `<h2>${sec.title}</h2><span>${sec.hint}</span>`;
+          root.appendChild(heading);
+
+          items.forEach((sample) => {
+            root.appendChild(buildSampleCard(sample));
+          });
+        });
+
+        updatePlaybackUI();
+      }
+
+      function updateVoteUI() {
+        document.querySelectorAll("[data-vote-sample]").forEach((btn) => {
+          const sampleId = btn.getAttribute("data-vote-sample");
+          const voiceSlug = btn.getAttribute("data-vote-voice");
+          const isFav = votes[sampleId] === voiceSlug;
+          btn.classList.toggle("selected", isFav);
+          btn.textContent = isFav ? "★ Picked" : "☆ Pick";
+          const card = btn.closest(".voice-card");
+          if (card) card.classList.toggle("is-favorite", isFav);
+        });
+      }
+
+      function updatePlaybackUI() {
+        const stopBtn = document.getElementById("stop-all-btn");
+        stopBtn.disabled = !currentKey && !activeSequenceSampleId;
+
+        document.querySelectorAll("[data-card]").forEach((card) => {
+          const key = card.getAttribute("data-card");
+          const isPlaying = key === currentKey;
+          card.classList.toggle("is-playing", isPlaying);
+          const playBtn = card.querySelector(".play-btn");
+          if (playBtn) {
+            playBtn.textContent = isPlaying ? "■ Stop" : "▶ Play";
+          }
+          if (!isPlaying) {
+            const bar = card.querySelector(".progress-bar");
+            if (bar) bar.style.width = "0%";
+          }
+        });
+
+        document.querySelectorAll("[data-seq]").forEach((btn) => {
+          const sampleId = btn.getAttribute("data-seq");
+          const isSeq = activeSequenceSampleId === sampleId;
+          const count = VOICES.filter((v) => enabledVoices.has(v.slug)).length;
+          btn.classList.toggle("playing", isSeq);
+          btn.textContent = isSeq ? "■ Stop sequence" : `▶ Compare all (${count})`;
+        });
+      }
+
+      document.getElementById("groups-root").addEventListener("click", (e) => {
+        const playBtn = e.target.closest("[data-play-sample]");
+        if (playBtn) {
+          activeSequenceSampleId = null;
+          if (sequenceTimer) {
+            clearTimeout(sequenceTimer);
+            sequenceTimer = null;
+          }
+          playClip(
+            playBtn.getAttribute("data-play-sample"),
+            playBtn.getAttribute("data-play-voice"),
+          );
+          return;
+        }
+
+        const seqBtn = e.target.closest("[data-seq]");
+        if (seqBtn) {
+          playSequence(seqBtn.getAttribute("data-seq"));
+          return;
+        }
+
+        const voteBtn = e.target.closest("[data-vote-sample]");
+        if (voteBtn) {
+          toggleVote(
+            voteBtn.getAttribute("data-vote-sample"),
+            voteBtn.getAttribute("data-vote-voice"),
+          );
+        }
+      });
+
+      document.getElementById("kind-filters").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-kind]");
+        if (!btn) return;
+        kindFilter = btn.getAttribute("data-kind");
+        document.querySelectorAll("#kind-filters .pill-btn").forEach((b) => {
+          b.classList.toggle("active", b === btn);
+        });
+        renderGroups();
+      });
+
+      document.querySelectorAll("[data-speed]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          playbackRate = parseFloat(btn.getAttribute("data-speed"));
+          if (currentAudio) currentAudio.playbackRate = playbackRate;
+          document.querySelectorAll("[data-speed]").forEach((b) => {
+            b.classList.toggle("active", b === btn);
+          });
+        });
+      });
+
+      document.getElementById("stop-all-btn").addEventListener("click", stopPlayback);
+
+      document.getElementById("reset-votes-btn").addEventListener("click", () => {
+        votes = {};
+        saveVotes();
+        renderSummary();
+        updateVoteUI();
+      });
+
+      renderVoiceToggles();
+      renderSummary();
+      renderGroups();
+    </script>
+  </body>
+</html>
