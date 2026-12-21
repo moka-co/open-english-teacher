@@ -1,0 +1,47 @@
+"""Pydantic request and response schemas for the FastAPI layer."""
+
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, Field, StringConstraints
+
+
+class ChatMessageInput(BaseModel):
+    """Single chat message sent from the frontend."""
+
+    role: Literal["user", "assistant"]
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class ChatRequest(BaseModel):
+    """Request payload for the tutor chat endpoint."""
+
+    messages: list[ChatMessageInput] = Field(min_length=1)
+
+
+class ChatResponse(BaseModel):
+    """Response payload returned by the tutor chat endpoint."""
+
+    reply: str
+    model: str
+
+
+class StatusResponse(BaseModel):
+    """Configuration readiness payload."""
+
+    configured: bool
+    model: str
+
+
+class ActionLogRequest(BaseModel):
+    """Request payload for recording a frontend user-action event."""
+
+    action: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    session_id: int | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class ActionLogResponse(BaseModel):
+    """Response returned when a user-action event is persisted."""
+
+    logged: bool
+    timestamp: str

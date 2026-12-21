@@ -183,3 +183,34 @@ test("test_chat_when_tutor_returns_markdown_renders_formatted_elements", async (
   expect(screen.queryByText(/\*\*rather:\*\*/)).toBeNull();
   expect(screen.getAllByRole("listitem")).toHaveLength(2);
 });
+
+
+test("test_app_when_sidebar_clicked_logs_user_action_event", async () => {
+  // Arrange
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    status: 201,
+    json: async () => ({ logged: true, timestamp: "2026-12-21T10:00:00Z" }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "Review" }));
+
+  // Assert
+  await waitFor(() => {
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/events/action",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "sidebar_section_selected",
+          session_id: null,
+          metadata: { section: "review" },
+        }),
+      }),
+    );
+  });
+});
