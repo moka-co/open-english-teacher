@@ -16,6 +16,7 @@ from open_english_teacher.api import (
 )
 from open_english_teacher.llm import DEFAULT_OPENROUTER_MODEL
 from open_english_teacher.logging import EventLogger
+from open_english_teacher.pronunciation import PronunciationChecker, build_default_checker
 from open_english_teacher.sessions import SessionStore
 
 
@@ -24,6 +25,7 @@ def create_app(
     tutor_graph: CompiledStateGraph | None = None,
     model_name: str = DEFAULT_OPENROUTER_MODEL,
     data_dir: Path | str = Path("data"),
+    pronunciation_checker: PronunciationChecker | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     application = FastAPI(title="Open English Teacher", version="0.1.0")
@@ -68,9 +70,10 @@ def create_app(
             data_dir=data_dir,
             event_logger=event_logger,
             session_store=session_store,
+            pronunciation_checker=pronunciation_checker,
         )
     )
     return application
 
 
-app = create_app()
+app = create_app(pronunciation_checker=build_default_checker())

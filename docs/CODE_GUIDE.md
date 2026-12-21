@@ -86,11 +86,24 @@ This is the project's own package, not Python's `logging` module.
 | `writer.py` | `EventLogger`: appends each event to a file in `data/logs/`, and to the chat's own file when it has a session id |
 | `activity.py` | `compute_active_minutes`: adds up the gaps between user actions, ignoring gaps over 3 minutes |
 
-`word-performance` events are defined but nothing records them yet.
+A `word-performance` event is recorded for each spoken turn that could be scored.
 
 ### `agent/`: the tutor
 
-`graph.py` holds a LangGraph graph with a single `tutor` node. It puts the system prompt (`tutor_system.md` plus `agent_restrictions.md`) before the conversation and calls the model. It has no tools yet.
+`graph.py` holds a LangGraph graph with a single `tutor` node. It puts the system prompt (`tutor_system.md`, `agent_restrictions.md` and `pronunciation_rules.md`) before the conversation and calls the model. It has no tools yet.
+
+### `pronunciation/`: how each word sounded
+
+For every spoken turn, before the tutor answers: the phoneme model (`wav2vec2`) says which sounds are in the recording, Gemini writes the words the student meant, and the two are compared with the British dictionary. The tutor gets one verdict per word, and may only judge pronunciation from it.
+
+| File | What is in it |
+| --- | --- |
+| `checker.py` | Runs the steps and writes the block sent to the tutor. If anything is missing or fails, the check is "not available" and a warning is logged |
+| `recognizer.py` | The `wav2vec2` model. Needs `requirements-phonetic.txt` and the downloaded weights |
+| `llm_steps.py` | Gemini: transcribes the intended words |
+| `dictionary.py` | Reads Britfone from `data/dictionary/` |
+| `phonemes.py` | Converts Britfone and model symbols to one notation |
+| `scoring.py` | Error of a word = wrong phonemes / phonemes of the word. Wrong if above 0.25. The sounds are split between the words locally, choosing the split with the fewest errors |
 
 ### `llm.py`, `prompts.py`, `db.py`
 
@@ -127,6 +140,6 @@ Review and Statistics in the sidebar are placeholder pages.
 
 ## Not built yet
 
-Phoneme scoring and word review are in the plan in `README.md`, but there is no code for them yet.
+Word review is in the plan in `README.md`, but there is no code for it yet. The screen does not colour wrong words yet, although the voice reply carries the per-word scores.
 
 See `README.md` for how to run the project and `AGENTS.md` for the working rules.

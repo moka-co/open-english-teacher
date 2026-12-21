@@ -17,8 +17,8 @@ Guidelines for AI coding assistants working in `open-english-teacher`.
 ## 3. Architecture & Stack Conventions
 
 - **Backend (`src/open_english_teacher/`)**: Python (`>=3.12`), FastAPI, LangGraph.
-  - Multimodal voice/conversation/word-splitting model: `google/gemini-3.8-flash` via OpenRouter.
-  - Phonetic model: `facebook/wav2vec2-xlsr-53-espeak-cv-ft` (Hugging Face), called as a tool on raw audio and compared against British dictionary phonemes.
+  - Multimodal voice/conversation/transcription model: `google/gemini-3.8-flash` via OpenRouter.
+  - Phonetic model: `facebook/wav2vec2-xlsr-53-espeak-cv-ft` (Hugging Face), called as a tool on raw audio and compared against British dictionary phonemes; the phonemes are split by word locally.
 - **Database (`src/open_english_teacher/db.py`, `scripts/init_db.py`)**: SQLite at `data/app.db` with the **4 MVP tables only** (`users`, `words`, `sessions`, `sentences`).
   - Use `INTEGER PRIMARY KEY`, UTC ISO-8601 `TEXT` timestamps, `data/`-relative paths, `CHECK` constraints for enums, and matching Pydantic models.
   - Store transcripts, attempts, and user-action events in JSON session logs and audio files on disk under `data/` (never in SQLite).
