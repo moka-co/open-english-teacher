@@ -1,0 +1,42 @@
+from pathlib import Path
+
+import pytest
+
+from open_english_teacher.prompts import load_prompt
+
+
+def test_load_prompt_when_template_exists_renders_variables(tmp_path: Path) -> None:
+    # Arrange
+    prompt_file = tmp_path / "sample.md"
+    prompt_file.write_text(
+        'Target level: {level}\nExample JSON: {"ok": true}\n',
+        encoding="utf-8",
+    )
+
+    # Act
+    rendered = load_prompt("sample", prompts_dir=tmp_path, level="B2 First")
+
+    # Assert
+    assert "Target level: B2 First" in rendered
+    assert '{"ok": true}' in rendered
+
+
+def test_load_prompt_when_file_missing_raises_file_not_found(tmp_path: Path) -> None:
+    # Arrange
+    missing_name = "does_not_exist"
+
+    # Act & Assert
+    with pytest.raises(FileNotFoundError):
+        load_prompt(missing_name, prompts_dir=tmp_path)
+
+
+def test_load_prompt_when_default_tutor_system_loaded_contains_cambridge_level() -> None:
+    # Arrange
+    level = "B2 First"
+
+    # Act
+    rendered = load_prompt("tutor_system", level=level)
+
+    # Assert
+    assert "B2 First" in rendered
+    assert "British" in rendered
