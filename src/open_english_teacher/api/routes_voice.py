@@ -16,8 +16,18 @@ from open_english_teacher.api.errors import (
     to_langchain_messages,
 )
 from open_english_teacher.api.schemas import VoiceChatRequest, VoiceChatResponse
-from open_english_teacher.logging import AgentCallEvent, EventLogger, UserActionEvent
+from open_english_teacher.logging import (
+    AgentCallEvent,
+    EventLogger,
+    UserActionEvent,
+    WordPerformanceEvent,
+)
 from open_english_teacher.prompts import load_prompt
+from open_english_teacher.pronunciation import (
+    PronunciationChecker,
+    PronunciationReport,
+    format_report,
+)
 from open_english_teacher.sessions import SessionStore
 from open_english_teacher.voice.messages import build_audio_human_message
 from open_english_teacher.voice.storage import save_audio_recording
@@ -34,6 +44,7 @@ def create_voice_router(
     data_dir: Path | str,
     event_logger: EventLogger,
     session_store: SessionStore,
+    pronunciation_checker: PronunciationChecker | None = None,
 ) -> APIRouter:
     """Create the router for multimodal voice chat endpoints."""
     router = APIRouter()
@@ -64,7 +75,29 @@ def create_voice_router(
             ) from exc
 
         audio_path = save_audio_recording(trimmed_wav, data_dir=data_dir)
+        report = PronunciationReport(status="unavailable")
+        if pronunciation_checker is not None:
+            tutor_message = next(
+                (m.content for m in reversed(request.messages) if m.role == "assistant"), None
+            )
+            report = pronunciation_checker.check(trimmed_wav, tutor_message=tutor_message)
+        if report.status == "checked":
+            event_logger.log_word_performance(
+                WordPerformanceEvent(
+                    session_id=request.session_id,
+                    sentence=report.sentence,
+                    # Keyed by position too, so a repeated word keeps both scores.
+                    word_scores={
+                        f"{position}:{score.word}": score.error
+                        for position, score in enumerate(report.words, start=1)
+                        if score.error is not None
+                    },
+                    audio_path=audio_path,
+                )
+            )
+
         voice_prompt = load_prompt("voice_turn", level="B2 First")
+        voice_prompt = f"{voice_prompt}\n\n{format_report(report)}"
         audio_message = build_audio_human_message(trimmed_wav, prompt_text=voice_prompt)
         history_messages = to_langchain_messages(request.messages)
         session_id = request.session_id
@@ -106,6 +139,12 @@ def create_voice_router(
             if reply_text:
                 session_store.append_message(session_id, "assistant", reply_text)
 
-        return VoiceChatResponse(reply=reply_text, audio_path=audio_path, model=model_name)
+        return VoiceChatResponse(
+            reply=reply_text,
+            audio_path=audio_path,
+            model=model_name,
+            pronunciation_status=report.status,
+            words=report.words,
+        )
 
     return router

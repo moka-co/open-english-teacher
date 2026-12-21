@@ -57,7 +57,16 @@ An AI agent that helps you practise and improve your British English pronunciati
    uvicorn open_english_teacher.main:app --reload
    ```
 
-6. Run backend linting and tests:
+6. Optional: enable the pronunciation check. Without it the tutor still chats, but says nothing about how you sounded.
+
+   ```bash
+   pip install -r requirements-phonetic.txt
+   python scripts/download_phonetic_assets.py
+   ```
+
+   This downloads about 2.3 GB (the phoneme model) and the [Britfone](https://github.com/JoseLlarena/Britfone) British dictionary (MIT).
+
+7. Run backend linting and tests:
 
    ```bash
    ruff check .

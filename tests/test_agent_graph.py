@@ -5,6 +5,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from open_english_teacher.agent import build_tutor_graph
+from open_english_teacher.prompts import load_prompt
 
 
 class FakeTutorChatModel(BaseChatModel):
@@ -81,3 +82,16 @@ def test_tutor_graph_when_invoked_includes_restrictions_in_system_message() -> N
     assert "b2 first" in system_content
     assert "learning english" in system_content
     assert "out loud" in system_content
+    assert "you cannot judge pronunciation by ear" in system_content
+
+
+def test_load_prompt_when_pronunciation_rules_loaded_limits_judgements_to_the_check() -> None:
+    # Arrange
+    level = "B2 First"
+
+    # Act
+    rules = load_prompt("pronunciation_rules", level=level)
+
+    # Assert
+    assert "Pronunciation check" in rules
+    assert "You cannot judge pronunciation by ear" in rules

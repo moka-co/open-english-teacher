@@ -4,6 +4,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from open_english_teacher.pronunciation.models import WordScore
+
 
 class ChatMessageInput(BaseModel):
     """Single chat message sent from the frontend."""
@@ -63,3 +65,5 @@ class VoiceChatResponse(BaseModel):
     reply: str
     audio_path: str
     model: str
+    pronunciation_status: Literal["checked", "no_english", "unavailable"]
+    words: list[WordScore] = Field(default_factory=list)
