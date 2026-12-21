@@ -5,11 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from open_english_teacher.pronunciation.dictionary import DICTIONARY_PATH, BritfoneDictionary
-from open_english_teacher.pronunciation.llm_steps import (
-    LLMTranscriber,
-    LLMWordSplitter,
-    Transcriber,
-)
+from open_english_teacher.pronunciation.llm_steps import LLMTranscriber, Transcriber
 from open_english_teacher.pronunciation.models import PronunciationReport, WordScore
 from open_english_teacher.pronunciation.recognizer import (
     PhonemeRecognizer,
@@ -17,7 +13,6 @@ from open_english_teacher.pronunciation.recognizer import (
 )
 from open_english_teacher.pronunciation.scoring import (
     DEFAULT_WRONG_WORD_THRESHOLD,
-    Splitter,
     score_sentence,
 )
 
@@ -33,12 +28,10 @@ class PronunciationChecker:
         recognizer: PhonemeRecognizer,
         transcriber: Transcriber,
         load_dictionary: Callable[[], BritfoneDictionary],
-        splitter: Splitter | None = None,
         threshold: float = DEFAULT_WRONG_WORD_THRESHOLD,
     ) -> None:
         self.recognizer = recognizer
         self.transcriber = transcriber
-        self.splitter = splitter
         self.threshold = threshold
         self._load_dictionary = load_dictionary
         self._dictionary: BritfoneDictionary | None = None
@@ -55,7 +48,6 @@ class PronunciationChecker:
                 sentence,
                 heard,
                 self._dictionary,
-                splitter=self.splitter,
                 threshold=self.threshold,
             )
         except Exception as exc:
@@ -93,6 +85,5 @@ def build_default_checker(data_dir: Path | str = Path("data")) -> PronunciationC
     return PronunciationChecker(
         recognizer=Wav2Vec2PhonemeRecognizer(),
         transcriber=LLMTranscriber(),
-        splitter=LLMWordSplitter(),
         load_dictionary=lambda: BritfoneDictionary.from_file(Path(data_dir) / DICTIONARY_PATH),
     )

@@ -1,7 +1,6 @@
 """Per-word pronunciation error: wrong phonemes / phonemes of the dictionary word."""
 
 import re
-from collections.abc import Callable
 
 from open_english_teacher.pronunciation.dictionary import BritfoneDictionary
 from open_english_teacher.pronunciation.models import WordScore
@@ -9,9 +8,6 @@ from open_english_teacher.pronunciation.phonemes import VOWELS, from_model, matc
 
 # Provisional (no evaluation dataset yet): a word is wrong if its error is above this.
 DEFAULT_WRONG_WORD_THRESHOLD = 0.25
-
-# Returns the heard symbols of each word, or None if it cannot split them.
-Splitter = Callable[[list[str], list[str]], list[list[str]] | None]
 
 WORD_PATTERN = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 
@@ -88,13 +84,8 @@ def _distance(expected: list[str], heard: list[str]) -> int:
     return previous[-1]
 
 
-def _is_faithful(segments: list[list[str]], word_count: int, heard: list[str]) -> bool:
-    """A split is usable only if it has one part per word and changes no symbol."""
-    return len(segments) == word_count and [s for part in segments for s in part] == heard
-
-
 def _align_segments(variants: list[list[list[str | None]]], heard: list[str]) -> list[list[str]]:
-    """Split the model's symbols by word without a splitter."""
+    """Split the model's symbols by word."""
     # Align on converted phonemes, remembering which model symbol each one came from.
     converted = [(phoneme, i) for i, symbol in enumerate(heard) for phoneme in from_model(symbol)]
     spans = _align(variants, [phoneme for phoneme, _ in converted])
@@ -113,7 +104,6 @@ def score_sentence(
     heard: list[str],
     dictionary: BritfoneDictionary,
     *,
-    splitter: Splitter | None = None,
     threshold: float = DEFAULT_WRONG_WORD_THRESHOLD,
 ) -> list[WordScore]:
     """Score each word of `sentence` against the model's `heard` symbols."""
@@ -121,9 +111,7 @@ def score_sentence(
     if not words:
         return []
     variants = _variants(words, dictionary)
-    segments = splitter(words, heard) if splitter is not None else None
-    if segments is None or not _is_faithful(segments, len(words), heard):
-        segments = _align_segments(variants, heard)
+    segments = _align_segments(variants, heard)
 
     scores: list[WordScore] = []
     for word, word_variants, segment in zip(words, variants, segments, strict=True):

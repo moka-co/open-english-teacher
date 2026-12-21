@@ -7,7 +7,6 @@ from open_english_teacher.prompts import load_prompt
 from open_english_teacher.pronunciation import (
     BritfoneDictionary,
     LLMTranscriber,
-    LLMWordSplitter,
     PronunciationChecker,
     PronunciationReport,
     WordScore,
@@ -114,28 +113,6 @@ def test_format_report_when_not_checked_forbids_judgement(status: str) -> None:
 
     # Assert
     assert "Do not judge" in text
-
-
-def test_llm_word_splitter_when_reply_has_separators_returns_segments() -> None:
-    # Arrange
-    splitter = LLMWordSplitter(model=FakeListChatModel(responses=["b ɪ g | k ʌ p"]))
-
-    # Act
-    segments = splitter(["big", "cup"], "b ɪ g k ʌ p".split())
-
-    # Assert
-    assert segments == [["b", "ɪ", "g"], ["k", "ʌ", "p"]]
-
-
-def test_llm_word_splitter_when_model_fails_returns_none() -> None:
-    # Arrange
-    splitter = LLMWordSplitter(model=FakeListChatModel(responses=[]))
-
-    # Act
-    segments = splitter(["big"], ["b"])
-
-    # Assert
-    assert segments is None
 
 
 def test_llm_transcriber_when_reply_quoted_returns_plain_sentence() -> None:

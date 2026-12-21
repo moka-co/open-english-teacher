@@ -115,28 +115,3 @@ def test_score_sentence_when_error_equals_threshold_keeps_word_correct(tmp_path:
     # Assert
     assert words[0].error == 0.25
     assert not words[0].wrong
-
-
-def test_score_sentence_when_valid_split_given_scores_those_segments(tmp_path: Path) -> None:
-    # Arrange
-    def splitter(words: list[str], heard: list[str]) -> list[list[str]]:
-        return [heard[:2], heard[2:]]
-
-    # Act
-    words = _score(tmp_path, "big cup", "b ɪ ɡ k ʌ p", splitter=splitter)
-
-    # Assert
-    assert [word.heard for word in words] == ["b ɪ", "ɡ k ʌ p"]
-
-
-def test_score_sentence_when_split_changes_a_phoneme_ignores_the_split(tmp_path: Path) -> None:
-    # Arrange
-    def correcting_splitter(words: list[str], heard: list[str]) -> list[list[str]]:
-        return [["ʃ", "ɪ", "p"]]
-
-    # Act
-    words = _score(tmp_path, "ship", "ʃ iː p", splitter=correcting_splitter)
-
-    # Assert
-    assert words[0].heard == "ʃ iː p"
-    assert words[0].wrong

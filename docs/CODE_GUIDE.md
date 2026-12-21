@@ -100,10 +100,10 @@ For every spoken turn, before the tutor answers: the phoneme model (`wav2vec2`) 
 | --- | --- |
 | `checker.py` | Runs the steps and writes the block sent to the tutor. If anything is missing or fails, the check is "not available" and a warning is logged |
 | `recognizer.py` | The `wav2vec2` model. Needs `requirements-phonetic.txt` and the downloaded weights |
-| `llm_steps.py` | Gemini: transcribes the intended words and splits the phonemes by word |
+| `llm_steps.py` | Gemini: transcribes the intended words |
 | `dictionary.py` | Reads Britfone from `data/dictionary/` |
 | `phonemes.py` | Converts Britfone and model symbols to one notation |
-| `scoring.py` | Error of a word = wrong phonemes / phonemes of the word. Wrong if above 0.25. If Gemini's split changes any phoneme, it is ignored and the words are aligned locally |
+| `scoring.py` | Error of a word = wrong phonemes / phonemes of the word. Wrong if above 0.25. The sounds are split between the words locally, choosing the split with the fewest errors |
 
 ### `llm.py`, `prompts.py`, `db.py`
 
