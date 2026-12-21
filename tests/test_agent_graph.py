@@ -85,12 +85,12 @@ def test_tutor_graph_when_invoked_includes_restrictions_in_system_message() -> N
     assert "you cannot judge pronunciation by ear" in system_content
 
 
-def test_load_prompt_when_pronunciation_rules_loaded_limits_judgements_to_the_check() -> None:
+def test_load_prompt_when_tutor_system_loaded_limits_judgements_to_the_check() -> None:
     # Arrange
     level = "B2 First"
 
     # Act
-    rules = load_prompt("pronunciation_rules", level=level)
+    rules = load_prompt("tutor_system", level=level)
 
     # Assert
     assert "Pronunciation check" in rules
