@@ -1,6 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
 
 import App from "./App";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 test("test_app_shell_when_rendered_displays_heading", () => {
   // Arrange
@@ -11,4 +18,110 @@ test("test_app_shell_when_rendered_displays_heading", () => {
 
   // Assert
   expect(heading).toBeVisible();
+});
+
+test("test_chat_when_user_sends_message_displays_tutor_reply", async () => {
+  // Arrange
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      reply: "Great! Let's practise travel words like 'itinerary' and 'departure'.",
+      model: "google/gemini-3.8-flash",
+    }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  const input = screen.getByRole("textbox");
+  const sendButton = screen.getByRole("button", { name: "Send" });
+
+  // Act
+  fireEvent.change(input, {
+    target: { value: "Let's practise B2 travel pronunciation" },
+  });
+  fireEvent.click(sendButton);
+
+  // Assert
+  expect(
+    await screen.findByText(
+      "Great! Let's practise travel words like 'itinerary' and 'departure'.",
+    ),
+  ).toBeVisible();
+  expect(
+    screen.getByText("Let's practise B2 travel pronunciation"),
+  ).toBeVisible();
+  await waitFor(() => {
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/chat",
+    expect.objectContaining({
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: [
+          {
+            role: "user",
+            content: "Let's practise B2 travel pronunciation",
+          },
+        ],
+      }),
+    }),
+  );
+  expect((input as HTMLTextAreaElement).value).toBe("");
+});
+
+test("test_chat_when_api_returns_error_displays_message_and_fix_tip", async () => {
+  // Arrange
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: false,
+    status: 502,
+    json: async () => ({
+      detail: {
+        message: "OpenRouter API key is missing or invalid.",
+        tip: "Set OPENROUTER_API_KEY in .env and restart the backend.",
+      },
+    }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  const input = screen.getByRole("textbox");
+  const sendButton = screen.getByRole("button", { name: "Send" });
+
+  // Act
+  fireEvent.change(input, { target: { value: "Hello tutor" } });
+  fireEvent.click(sendButton);
+
+  // Assert
+  expect(
+    await screen.findByText("OpenRouter API key is missing or invalid."),
+  ).toBeVisible();
+  expect(
+    screen.getByText("Set OPENROUTER_API_KEY in .env and restart the backend."),
+  ).toBeVisible();
+});
+
+test("test_sidebar_when_section_selected_switches_view", () => {
+  // Arrange
+  render(<App />);
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "Review" }));
+
+  // Assert
+  expect(screen.getByRole("heading", { name: "Review" })).toBeVisible();
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "Statistics" }));
+
+  // Assert
+  expect(screen.getByRole("heading", { name: "Statistics" })).toBeVisible();
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "Home" }));
+
+  // Assert
+  expect(screen.getByRole("textbox")).toBeVisible();
 });

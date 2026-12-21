@@ -1,12 +1,14 @@
 """OpenRouter LLM client configuration."""
 
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_OPENROUTER_MODEL = "google/gemini-3.8-flash"
+DEFAULT_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 
 
 class OpenRouterConfigError(ValueError):
@@ -16,7 +18,7 @@ class OpenRouterConfigError(ValueError):
 def get_openrouter_api_key(api_key: str | None = None) -> str:
     """Return a validated OpenRouter API key from argument, environment, or .env."""
     if api_key is None:
-        load_dotenv()
+        load_dotenv(dotenv_path=DEFAULT_ENV_PATH)
         raw_key = os.getenv("OPENROUTER_API_KEY", "")
     else:
         raw_key = api_key
