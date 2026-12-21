@@ -2,9 +2,11 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
   server: {
+    // Tests may also read the shared speech fixtures; the dev server may not.
+    fs: mode === "test" ? { allow: [".", "../tests/fixtures"] } : {},
     proxy: {
       "/health": "http://127.0.0.1:8000",
       "/api": "http://127.0.0.1:8000",
@@ -15,4 +17,4 @@ export default defineConfig({
     globals: true,
     setupFiles: "./src/test/setup.ts",
   },
-});
+}));

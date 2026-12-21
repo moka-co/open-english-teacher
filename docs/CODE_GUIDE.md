@@ -60,7 +60,7 @@ A spoken message takes a similar path: `audio/useVoiceRecorder.ts` records it, `
 | `storage.py` | Saves recordings to `data/audio/` |
 | `messages.py` | Builds the audio message sent to the model |
 
-The chat history keeps a spoken turn as `🎤 Voice message`. The tutor's reply starts with the transcript.
+The chat history keeps a spoken turn as `🎤 Voice message`. The tutor's reply starts with the transcript. Details, API and testing: [`VOICE_INPUT.md`](VOICE_INPUT.md).
 
 ### `sessions/`: chats and history
 
@@ -94,7 +94,7 @@ This is the project's own package, not Python's `logging` module.
 
 ### `llm.py`, `prompts.py`, `db.py`
 
-- `llm.py`: reads `OPENROUTER_API_KEY` from the environment or `.env` and creates the model client (`google/gemini-3.8-flash`).
+- `llm.py`: reads `OPENROUTER_API_KEY` from the environment or `.env` and creates the model client (`google/gemini-3.8-flash`, low reasoning effort).
 - `prompts.py`: loads a file from `prompts/` and fills placeholders such as `{level}`.
 - `db.py`: the four tables, `users`, `words`, `sessions` and `sentences`. `words` and `sentences` are not filled yet.
 
@@ -121,6 +121,7 @@ Review and Statistics in the sidebar are placeholder pages.
 
 - `prompts/`: edit these to change how the tutor behaves. `voice_turn.md` covers spoken turns. The system prompts are read when the graph is built, so restart the backend after editing them.
 - `scripts/init_db.py`: creates `data/app.db` with empty tables.
+- `scripts/smoke_voice.py`: sends the test speech to the real model. Run by hand only.
 - `tests/`: one file per area, named `test_<area>.py`. They use fake models and never call OpenRouter.
 - `.github/workflows/ci.yml`: runs the lint, test and build checks on each push and pull request.
 

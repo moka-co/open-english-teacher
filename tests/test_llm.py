@@ -44,3 +44,14 @@ def test_create_openrouter_chat_model_when_api_key_provided_configures_openroute
     assert DEFAULT_OPENROUTER_MODEL == "google/gemini-3.8-flash"
     assert model.openai_api_base == OPENROUTER_BASE_URL
     assert OPENROUTER_BASE_URL == "https://openrouter.ai/api/v1"
+
+
+def test_create_openrouter_chat_model_when_created_requests_low_reasoning_effort() -> None:
+    # Arrange
+    api_key = "sk-or-test-key"
+
+    # Act
+    model = create_openrouter_chat_model(api_key=api_key)
+
+    # Assert
+    assert model.extra_body == {"reasoning": {"effort": "low"}}
