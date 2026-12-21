@@ -1,6 +1,6 @@
 """Shared message conversion and HTTP error mapping helpers."""
 
-from typing import Any
+from typing import Any, NoReturn
 
 import openai
 from fastapi import HTTPException
@@ -50,7 +50,7 @@ def to_langchain_messages(messages: list[ChatMessageInput]) -> list[AnyMessage]:
     return converted
 
 
-def raise_chat_http_error(exc: Exception) -> None:
+def raise_chat_http_error(exc: Exception) -> NoReturn:
     """Translate LLM/OpenRouter errors into structured FastAPI HTTP errors."""
     if isinstance(exc, OpenRouterConfigError):
         raise HTTPException(

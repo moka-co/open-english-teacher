@@ -34,10 +34,10 @@ const DEFAULT_ERROR_MESSAGE = "Unable to reach the tutor right now.";
 const DEFAULT_ERROR_TIP =
   "Check that the backend is running and OPENROUTER_API_KEY is configured in .env.";
 
-async function postTutorEndpoint(
+export async function postTutorEndpoint<TResponse = ChatResponse>(
   endpoint: string,
   body?: unknown,
-): Promise<ChatResponse> {
+): Promise<TResponse> {
   let response: Response;
   try {
     response = await fetch(endpoint, {
@@ -72,7 +72,7 @@ async function postTutorEndpoint(
     throw new ChatApiError(message, tip);
   }
 
-  return (await response.json()) as ChatResponse;
+  return (await response.json()) as TResponse;
 }
 
 export async function sendChatMessages(

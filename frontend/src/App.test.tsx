@@ -511,3 +511,85 @@ test("test_sidebar_when_delete_all_chats_clicked_clears_history", async () => {
   ).toBeVisible();
   expect(screen.queryByRole("button", { name: "First chat" })).toBeNull();
 });
+
+test("test_voice_chat_when_mic_toggled_twice_sends_wav_and_displays_tutor_reply", async () => {
+  // Arrange
+  const processorState: {
+    onProcess: ((event: AudioProcessingEvent) => void) | null;
+  } = { onProcess: null };
+  const mockStream = {
+    getTracks: () => [{ stop: vi.fn() }],
+  } as unknown as MediaStream;
+  const mockProcessor = {
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    set onaudioprocess(cb: ((event: AudioProcessingEvent) => void) | null) {
+      processorState.onProcess = cb;
+    },
+    get onaudioprocess() {
+      return processorState.onProcess;
+    },
+  };
+  class MockAudioContext {
+    sampleRate = 16000;
+    destination = {};
+    createMediaStreamSource = vi.fn(() => ({
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+    }));
+    createScriptProcessor = vi.fn(() => mockProcessor);
+    close = vi.fn().mockResolvedValue(undefined);
+  }
+  vi.stubGlobal("AudioContext", MockAudioContext);
+  vi.stubGlobal("navigator", {
+    mediaDevices: {
+      getUserMedia: vi.fn().mockResolvedValue(mockStream),
+    },
+  });
+
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      reply: 'Transcript: "Hello tutor"\n\nClear pronunciation!',
+      audio_path: "audio/20261221T170000Z_12345678.wav",
+      model: "google/gemini-3.8-flash",
+    }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+
+  render(<App />);
+
+  // Act - 1st click starts recording
+  fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
+  const stopButton = await screen.findByRole("button", {
+    name: "Stop recording",
+  });
+  expect(screen.getByText("Recording...")).toBeVisible();
+
+  // Simulate spoken audio frame
+  const speechChunk = new Float32Array(256);
+  speechChunk[10] = 0.4;
+  speechChunk[11] = -0.35;
+  processorState.onProcess?.({
+    inputBuffer: {
+      getChannelData: () => speechChunk,
+    },
+  } as unknown as AudioProcessingEvent);
+
+  // Act - 2nd click stops recording and sends audio
+  fireEvent.click(stopButton);
+
+  // Assert
+  expect(await screen.findByText("🎤 Voice message")).toBeVisible();
+  expect(await screen.findByText(/Clear pronunciation!/)).toBeVisible();
+  await waitFor(() => {
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/voice/chat",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+  });
+});

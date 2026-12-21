@@ -12,6 +12,7 @@ from open_english_teacher.api import (
     create_events_router,
     create_sessions_router,
     create_status_router,
+    create_voice_router,
 )
 from open_english_teacher.llm import DEFAULT_OPENROUTER_MODEL
 from open_english_teacher.logging import EventLogger
@@ -58,6 +59,15 @@ def create_app(
         create_sessions_router(
             session_store=session_store,
             event_logger=event_logger,
+        )
+    )
+    application.include_router(
+        create_voice_router(
+            get_graph=get_graph,
+            model_name=model_name,
+            data_dir=data_dir,
+            event_logger=event_logger,
+            session_store=session_store,
         )
     )
     return application

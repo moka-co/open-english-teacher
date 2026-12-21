@@ -10,6 +10,7 @@ src/open_english_teacher/   Python backend
   api/                      HTTP endpoints
   agent/                    the LangGraph tutor
   sessions/                 chats and their history
+  voice/                    recorded audio
   logging/                  event logs and active-time calculation
   llm.py                    OpenRouter client
   prompts.py                loads the Markdown prompts
@@ -31,6 +32,8 @@ data/                       local database, chats and logs (not in git)
 5. The route logs the model call, saves both messages through `sessions/`, and returns the reply.
 6. `ChatThread` shows the reply.
 
+A spoken message takes a similar path: `audio/useVoiceRecorder.ts` records it, `api/voice.ts` sends it to `POST /api/voice/chat`, and `api/routes_voice.py` trims and stores the audio before sending it to the same graph.
+
 ## Backend: `src/open_english_teacher/`
 
 ### `main.py`
@@ -42,11 +45,22 @@ data/                       local database, chats and logs (not in git)
 | File | What is in it |
 | --- | --- |
 | `routes_chat.py` | `POST /api/chat` (one conversation turn) and `POST /api/session/start` (opening greeting from the tutor) |
+| `routes_voice.py` | `POST /api/voice/chat`, one spoken turn |
 | `routes_sessions.py` | `GET /api/sessions/current`, `POST /api/sessions/{id}/activate`, `POST /api/sessions/clear`, `DELETE /api/sessions/{id}`, `DELETE /api/sessions` |
 | `routes_events.py` | `POST /api/events/action`, which records something the user did in the interface |
 | `routes_status.py` | `GET /health` and `GET /api/status` (is the API key configured?) |
 | `schemas.py` | Request and response models |
 | `errors.py` | Converts messages for LangChain, reads the model's reply, and turns OpenRouter errors into a message plus a tip |
+
+### `voice/`: recorded audio
+
+| File | What is in it |
+| --- | --- |
+| `wav_audio.py` | Checks the WAV file and trims silence from both ends |
+| `storage.py` | Saves recordings to `data/audio/` |
+| `messages.py` | Builds the audio message sent to the model |
+
+The chat history keeps a spoken turn as `🎤 Voice message`. The tutor's reply starts with the transcript.
 
 ### `sessions/`: chats and history
 
@@ -92,8 +106,11 @@ This is the project's own package, not Python's `logging` module.
 | `components/Sidebar.tsx` | New session button, navigation, chat history and delete buttons |
 | `components/ChatThread.tsx` | The list of messages, the waiting indicator and errors |
 | `components/ChatComposer.tsx` | The text box. Enter sends, Shift+Enter adds a line |
+| `components/VoiceRecordButton.tsx` | Starts and stops a recording |
+| `audio/` | Records from the microphone and encodes WAV. Stops after 30 seconds of silence |
 | `components/MarkdownMessage.tsx` | Formatting for the tutor's replies |
 | `api/chat.ts` | Sends messages to the tutor |
+| `api/voice.ts` | Sends a recording to the tutor |
 | `api/sessions.ts` | Loads, switches, clears and deletes chats |
 | `api/events.ts` | Sends user actions to be logged. A failure here is ignored |
 | `App.test.tsx`, `test/setup.ts` | Frontend tests and their setup |
@@ -102,13 +119,13 @@ Review and Statistics in the sidebar are placeholder pages.
 
 ## Everything else
 
-- `prompts/`: edit these to change how the tutor behaves. They are read when the graph is built, so restart the backend afterwards.
+- `prompts/`: edit these to change how the tutor behaves. `voice_turn.md` covers spoken turns. The system prompts are read when the graph is built, so restart the backend after editing them.
 - `scripts/init_db.py`: creates `data/app.db` with empty tables.
 - `tests/`: one file per area, named `test_<area>.py`. They use fake models and never call OpenRouter.
 - `.github/workflows/ci.yml`: runs the lint, test and build checks on each push and pull request.
 
 ## Not built yet
 
-Voice recording, transcription, phoneme scoring and word review are in the plan in `README.md`, but there is no code for them yet.
+Phoneme scoring and word review are in the plan in `README.md`, but there is no code for them yet.
 
 See `README.md` for how to run the project and `AGENTS.md` for the working rules.

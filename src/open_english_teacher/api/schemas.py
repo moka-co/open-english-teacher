@@ -47,3 +47,19 @@ class ActionLogResponse(BaseModel):
 
     logged: bool
     timestamp: str
+
+
+class VoiceChatRequest(BaseModel):
+    """Request payload for the voice chat endpoint."""
+
+    audio_base64: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    messages: list[ChatMessageInput] = Field(default_factory=list)
+    session_id: int | None = None
+
+
+class VoiceChatResponse(BaseModel):
+    """Response payload returned by the voice chat endpoint."""
+
+    reply: str
+    audio_path: str
+    model: str

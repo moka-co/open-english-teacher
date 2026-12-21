@@ -6,6 +6,7 @@ import {
   sendChatMessages,
 } from "./api/chat";
 import { logUserAction } from "./api/events";
+import { sendVoiceChat } from "./api/voice";
 import {
   type ActiveSessionPayload,
   type SessionSummary,
@@ -15,6 +16,7 @@ import {
   deleteSession,
   fetchCurrentSession,
 } from "./api/sessions";
+import { useVoiceRecorder } from "./audio/useVoiceRecorder";
 import { ChatComposer } from "./components/ChatComposer";
 import { type ChatErrorState, ChatThread } from "./components/ChatThread";
 import { Sidebar, type SidebarSection } from "./components/Sidebar";
@@ -83,6 +85,45 @@ export default function App() {
     }
   }
 
+  function refreshSessionList() {
+    if (activeSessionId === null) {
+      return;
+    }
+    void fetchCurrentSession()
+      .then((payload) => {
+        if (Array.isArray(payload?.sessions)) {
+          setSessions(payload.sessions);
+        }
+      })
+      .catch(() => {});
+  }
+
+  async function handleVoiceRecorded(wavBase64: string) {
+    const priorMessages = messages;
+    setMessages([...priorMessages, { role: "user", content: "🎤 Voice message" }]);
+    setError(null);
+    setIsLoading(true);
+
+    try {
+      const data = await sendVoiceChat(wavBase64, priorMessages, activeSessionId);
+      setActiveModel(data.model);
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: data.reply },
+      ]);
+      refreshSessionList();
+    } catch (err) {
+      applyApiError(err);
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  const { isRecording, toggleRecording } = useVoiceRecorder({
+    onRecorded: handleVoiceRecorded,
+    onError: setError,
+  });
+
   async function handleClearSession(actionName: string) {
     if (isLoading) {
       return;
@@ -130,15 +171,7 @@ export default function App() {
         ...prev,
         { role: "assistant", content: data.reply },
       ]);
-      if (activeSessionId !== null) {
-        void fetchCurrentSession()
-          .then((payload) => {
-            if (Array.isArray(payload?.sessions)) {
-              setSessions(payload.sessions);
-            }
-          })
-          .catch(() => {});
-      }
+      refreshSessionList();
     } catch (err) {
       applyApiError(err);
     } finally {
@@ -242,8 +275,11 @@ export default function App() {
             <ChatComposer
               value={input}
               canSend={canSend}
+              isLoading={isLoading}
+              isRecording={isRecording}
               onChange={setInput}
               onSubmit={() => void submitMessage(input)}
+              onToggleRecording={toggleRecording}
             />
           </div>
         )}
