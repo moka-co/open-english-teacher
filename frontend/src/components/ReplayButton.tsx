@@ -45,14 +45,45 @@ export function ReplayButton({ audioPath }: ReplayButtonProps) {
   }
 
   return (
-    <div className="mt-1 flex items-center gap-2 text-xs">
+    <div className="flex flex-row-reverse items-center gap-2 text-xs">
       <button
         type="button"
         onClick={isPlaying ? stop : play}
         aria-label={isPlaying ? "Stop replay" : "Replay recording"}
-        className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 font-medium text-blue-700 hover:bg-blue-100"
+        title={isPlaying ? "Stop replay" : "Replay recording"}
+        className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 ${
+          isPlaying
+            ? "text-slate-600 hover:text-slate-800"
+            : "text-slate-400 hover:text-slate-600"
+        }`}
       >
-        {isPlaying ? "■ Stop" : "▶ Replay"}
+        {isPlaying ? (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-3.5 w-3.5"
+          >
+            <rect x="6" y="6" width="12" height="12" rx="2" />
+          </svg>
+        ) : (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="h-4 w-4"
+          >
+            <polygon points="6 4 20 12 6 20 6 4" />
+          </svg>
+        )}
       </button>
       {failed && (
         <span role="status" className="text-slate-500">

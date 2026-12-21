@@ -32,25 +32,27 @@ export function ChatThread({ messages, isLoading, error }: ChatThreadProps) {
                 <span className="mb-1 text-xs font-semibold text-slate-500">
                   {isUser ? "You" : "Tutor"}
                 </span>
-                <div
-                  className={`max-w-xl rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                    isUser
-                      ? "whitespace-pre-wrap bg-blue-600 text-white"
-                      : "border border-slate-200 bg-white text-slate-800 shadow-xs"
-                  }`}
-                >
-                  {isUser ? (
-                    message.content
-                  ) : (
-                    <MarkdownMessage content={message.content} />
+                <div className="flex items-center gap-2">
+                  {isUser && message.audio_path && (
+                    <ReplayButton
+                      key={message.audio_path}
+                      audioPath={message.audio_path}
+                    />
                   )}
+                  <div
+                    className={`max-w-xl rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                      isUser
+                        ? "whitespace-pre-wrap bg-blue-600 text-white"
+                        : "border border-slate-200 bg-white text-slate-800 shadow-xs"
+                    }`}
+                  >
+                    {isUser ? (
+                      message.content
+                    ) : (
+                      <MarkdownMessage content={message.content} />
+                    )}
+                  </div>
                 </div>
-                {isUser && message.audio_path && (
-                  <ReplayButton
-                    key={message.audio_path}
-                    audioPath={message.audio_path}
-                  />
-                )}
               </div>
             );
           })

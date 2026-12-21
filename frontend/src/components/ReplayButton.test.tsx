@@ -91,3 +91,17 @@ test("test_replay_button_when_second_recording_played_stops_the_first", () => {
   expect(players[0].pause).toHaveBeenCalled();
   expect(screen.getAllByRole("button", { name: "Stop replay" })).toHaveLength(1);
 });
+
+test("test_replay_button_when_rendered_shows_minimal_gray_icon_without_label", () => {
+  // Arrange
+  render(<ReplayButton audioPath={AUDIO_PATH} />);
+
+  // Act
+  const button = screen.getByRole("button", { name: "Replay recording" });
+
+  // Assert
+  expect(button.textContent).toBe("");
+  expect(button.querySelector("svg")).not.toBeNull();
+  expect(button.className).toMatch(/text-slate-/);
+  expect(button.className).not.toMatch(/blue/);
+});
