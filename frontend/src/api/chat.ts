@@ -5,12 +5,15 @@ export interface ChatMessage {
   content: string;
   /** Set on spoken turns, so the student can replay the recording. */
   audio_path?: string;
+  /** British English pronunciation examples extracted from tutor replies. */
+  examples?: string[];
 }
 
 export interface ChatResponse {
   reply: string;
   model: string;
   session_id?: number | null;
+  examples?: string[];
 }
 
 interface ChatErrorPayload {

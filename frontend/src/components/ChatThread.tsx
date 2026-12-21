@@ -1,5 +1,6 @@
 import type { ChatMessage } from "../api/chat";
 import { MarkdownMessage } from "./MarkdownMessage";
+import { PronunciationExamples } from "./PronunciationExamples";
 import { ReplayButton } from "./ReplayButton";
 
 export interface ChatErrorState {
@@ -11,9 +12,15 @@ interface ChatThreadProps {
   messages: ChatMessage[];
   isLoading: boolean;
   error: ChatErrorState | null;
+  sessionId?: number | null;
 }
 
-export function ChatThread({ messages, isLoading, error }: ChatThreadProps) {
+export function ChatThread({
+  messages,
+  isLoading,
+  error,
+  sessionId,
+}: ChatThreadProps) {
   return (
     <div className="flex-1 overflow-y-auto px-8 py-6">
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
@@ -53,6 +60,14 @@ export function ChatThread({ messages, isLoading, error }: ChatThreadProps) {
                     )}
                   </div>
                 </div>
+                {!isUser &&
+                  message.examples &&
+                  message.examples.length > 0 && (
+                    <PronunciationExamples
+                      examples={message.examples}
+                      sessionId={sessionId}
+                    />
+                  )}
               </div>
             );
           })

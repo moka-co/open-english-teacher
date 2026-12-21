@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
+import {
+  clearPlaybackCoordinator,
+  startExclusivePlayback,
+} from "../audio/playbackCoordinator";
+
 interface ReplayButtonProps {
   audioPath: string;
 }
-
-// Only one recording plays at a time.
-let stopCurrent: (() => void) | null = null;
 
 function recordingUrl(audioPath: string) {
   return `/api/voice/recordings/${encodeURIComponent(audioPath.replace(/^audio\//, ""))}`;
@@ -15,30 +17,39 @@ export function ReplayButton({ audioPath }: ReplayButtonProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
   const player = useRef<HTMLAudioElement | null>(null);
+  const stopRef = useRef<() => void>(() => {});
 
   function stop() {
     player.current?.pause();
     player.current = null;
     setIsPlaying(false);
+    clearPlaybackCoordinator(stopRef.current);
   }
+  stopRef.current = stop;
 
   // Stop the sound if the message leaves the screen, e.g. on switching chats.
-  useEffect(() => () => player.current?.pause(), []);
+  useEffect(() => () => stopRef.current(), []);
 
   function play() {
-    stopCurrent?.();
+    startExclusivePlayback(stopRef.current);
     const audio = new Audio(recordingUrl(audioPath));
     const fail = () => {
       if (player.current === audio) {
         player.current = null;
         setIsPlaying(false);
         setFailed(true);
+        clearPlaybackCoordinator(stopRef.current);
       }
     };
-    audio.onended = () => setIsPlaying(false);
+    audio.onended = () => {
+      if (player.current === audio) {
+        player.current = null;
+        setIsPlaying(false);
+        clearPlaybackCoordinator(stopRef.current);
+      }
+    };
     audio.onerror = fail;
     player.current = audio;
-    stopCurrent = stop;
     setFailed(false);
     setIsPlaying(true);
     void audio.play().catch(fail);

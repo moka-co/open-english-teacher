@@ -5,6 +5,7 @@ export interface VoiceChatResponse {
   transcript?: string | null;
   audio_path: string;
   model: string;
+  examples?: string[];
 }
 
 export async function sendVoiceChat(

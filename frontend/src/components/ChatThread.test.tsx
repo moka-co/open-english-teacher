@@ -31,3 +31,30 @@ test("test_chat_thread_when_user_message_has_audio_places_replay_button_to_left_
       Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
 });
+
+test("test_chat_thread_when_assistant_message_has_examples_renders_examples_strip_below_bubble", () => {
+  // Arrange
+  const messages = [
+    {
+      role: "assistant" as const,
+      content: 'Try reading: "Could you check, please?"',
+      examples: ["Could you check, please?", "thought"],
+    },
+  ];
+
+  // Act
+  render(<ChatThread messages={messages} isLoading={false} error={null} />);
+  const bubble = screen.getByText('Try reading: "Could you check, please?"');
+  const wordButton = screen.getByRole("button", { name: "Pronounce thought" });
+  const phraseButton = screen.getByRole("button", {
+    name: "Pronounce phrase: Could you check, please?",
+  });
+
+  // Assert
+  expect(wordButton).toBeVisible();
+  expect(phraseButton).toBeVisible();
+  expect(
+    bubble.compareDocumentPosition(phraseButton) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});

@@ -130,7 +130,11 @@ export default function App() {
           ...spoken(data.transcript || quickTranscript),
           audio_path: data.audio_path,
         },
-        { role: "assistant", content: data.reply },
+        {
+          role: "assistant",
+          content: data.reply,
+          ...(data.examples?.length ? { examples: data.examples } : {}),
+        },
       ]);
       refreshSessionList();
     } catch (err) {
@@ -191,7 +195,11 @@ export default function App() {
       setActiveModel(data.model);
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: data.reply },
+        {
+          role: "assistant",
+          content: data.reply,
+          ...(data.examples?.length ? { examples: data.examples } : {}),
+        },
       ]);
       refreshSessionList();
     } catch (err) {
@@ -293,6 +301,7 @@ export default function App() {
               messages={messages}
               isLoading={isLoading}
               error={error}
+              sessionId={activeSessionId}
             />
             <ChatComposer
               value={input}

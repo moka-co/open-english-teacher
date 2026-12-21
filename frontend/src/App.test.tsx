@@ -628,3 +628,44 @@ test("shows the transcript while the tutor is still thinking", async () => {
   // Assert
   expect(await screen.findByText("🎤 Hello tutor")).toBeVisible();
 });
+
+test("test_app_when_chat_or_voice_response_contains_examples_displays_playable_examples", async () => {
+  // Arrange
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === "/api/chat") {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          reply: "Try saying this sentence aloud.",
+          model: "google/gemini-3.8-flash",
+          examples: ["thought", "Could you check, please?"],
+        }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  const input = screen.getByRole("textbox", { name: "Message" });
+  const sendButton = screen.getByRole("button", { name: "Send" });
+
+  // Act
+  fireEvent.change(input, { target: { value: "Give me a sentence" } });
+  fireEvent.click(sendButton);
+
+  // Assert
+  expect(await screen.findByText("Try saying this sentence aloud.")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Pronounce thought" }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", {
+      name: "Pronounce phrase: Could you check, please?",
+    }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Pronounce word: check" }),
+  ).toBeVisible();
+});
