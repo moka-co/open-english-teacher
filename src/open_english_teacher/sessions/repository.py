@@ -136,6 +136,8 @@ class SessionStore:
         session_id: int,
         role: Literal["user", "assistant"],
         content: str,
+        *,
+        audio_path: str | None = None,
     ) -> None:
         """Append a chat message to the session's JSONL transcript."""
         path = self._session_file(session_id)
@@ -147,6 +149,8 @@ class SessionStore:
             "content": content,
             "timestamp": utc_now_iso(),
         }
+        if audio_path is not None:
+            record["audio_path"] = audio_path
         with path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
@@ -158,7 +162,11 @@ class SessionStore:
                 role = event.get("role")
                 content = event.get("content")
                 if role in ("user", "assistant") and isinstance(content, str):
-                    messages.append(SessionMessageItem(role=role, content=content))
+                    messages.append(
+                        SessionMessageItem(
+                            role=role, content=content, audio_path=event.get("audio_path")
+                        )
+                    )
         return messages
 
     def to_summary(self, record: SessionRecord) -> SessionSummaryItem:

@@ -1,5 +1,6 @@
 import type { ChatMessage } from "../api/chat";
 import { MarkdownMessage } from "./MarkdownMessage";
+import { ReplayButton } from "./ReplayButton";
 
 export interface ChatErrorState {
   message: string;
@@ -44,6 +45,12 @@ export function ChatThread({ messages, isLoading, error }: ChatThreadProps) {
                     <MarkdownMessage content={message.content} />
                   )}
                 </div>
+                {isUser && message.audio_path && (
+                  <ReplayButton
+                    key={message.audio_path}
+                    audioPath={message.audio_path}
+                  />
+                )}
               </div>
             );
           })

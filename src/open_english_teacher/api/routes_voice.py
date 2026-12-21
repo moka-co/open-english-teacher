@@ -9,6 +9,7 @@ from pathlib import Path
 from time import perf_counter
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from langgraph.graph.state import CompiledStateGraph
 
 from open_english_teacher.api.errors import (
@@ -37,7 +38,7 @@ from open_english_teacher.pronunciation import (
 )
 from open_english_teacher.sessions import SessionStore
 from open_english_teacher.voice.messages import build_audio_human_message
-from open_english_teacher.voice.storage import save_audio_recording
+from open_english_teacher.voice.storage import find_recording, save_audio_recording
 from open_english_teacher.voice.transcription import SpokenTranscriber
 from open_english_teacher.voice.wav_audio import InvalidAudioError, trim_wav_silence
 
@@ -111,6 +112,20 @@ def create_voice_router(
             return VoiceTranscribeResponse()
         return VoiceTranscribeResponse(transcript=transcript or None)
 
+    @router.get("/api/voice/recordings/{filename}", response_class=FileResponse)
+    def voice_recording(filename: str) -> FileResponse:
+        """Send back one of the student's own recordings so they can replay it."""
+        path = find_recording(filename, data_dir=data_dir)
+        if path is None:
+            raise HTTPException(
+                status_code=404,
+                detail={
+                    "message": "That recording is no longer available.",
+                    "tip": "Record the sentence again to listen to it.",
+                },
+            )
+        return FileResponse(path, media_type="audio/wav")
+
     @router.post("/api/voice/chat", response_model=VoiceChatResponse)
     def voice_chat(request: VoiceChatRequest) -> VoiceChatResponse:
         """Decode, trim, store, and send spoken WAV audio to the tutor graph."""
@@ -180,7 +195,7 @@ def create_voice_router(
 
         if session_id is not None:
             user_text = f"🎤 {transcript}" if transcript else VOICE_MESSAGE_TEXT
-            session_store.append_message(session_id, "user", user_text)
+            session_store.append_message(session_id, "user", user_text, audio_path=audio_path)
             if reply_text:
                 session_store.append_message(session_id, "assistant", reply_text)
 

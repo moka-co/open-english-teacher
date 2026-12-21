@@ -126,7 +126,10 @@ export default function App() {
       setActiveModel(data.model);
       setMessages([
         ...priorMessages,
-        spoken(data.transcript || quickTranscript),
+        {
+          ...spoken(data.transcript || quickTranscript),
+          audio_path: data.audio_path,
+        },
         { role: "assistant", content: data.reply },
       ]);
       refreshSessionList();
