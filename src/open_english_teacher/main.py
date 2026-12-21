@@ -19,6 +19,7 @@ from open_english_teacher.logging import EventLogger
 from open_english_teacher.pronunciation import PronunciationChecker, build_default_checker
 from open_english_teacher.sessions import SessionStore
 from open_english_teacher.voice.transcription import SpokenTranscriber, WhisperSpokenTranscriber
+from open_english_teacher.voice.tts import EdgeTtsSynthesizer, SpeechSynthesizer
 
 
 def create_app(
@@ -28,6 +29,7 @@ def create_app(
     data_dir: Path | str = Path("data"),
     pronunciation_checker: PronunciationChecker | None = None,
     spoken_transcriber: SpokenTranscriber | None = None,
+    speech_synthesizer: SpeechSynthesizer | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     application = FastAPI(title="Open English Teacher", version="0.1.0")
@@ -74,6 +76,7 @@ def create_app(
             session_store=session_store,
             pronunciation_checker=pronunciation_checker,
             spoken_transcriber=spoken_transcriber,
+            speech_synthesizer=speech_synthesizer,
         )
     )
     return application
@@ -82,4 +85,5 @@ def create_app(
 app = create_app(
     pronunciation_checker=build_default_checker(),
     spoken_transcriber=WhisperSpokenTranscriber(),
+    speech_synthesizer=EdgeTtsSynthesizer(),
 )

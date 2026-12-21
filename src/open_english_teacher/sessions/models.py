@@ -35,12 +35,17 @@ class SessionMessageItem(BaseModel):
     role: Literal["user", "assistant"]
     content: str
     audio_path: str | None = None
+    examples: list[str] | None = None
 
     @model_serializer(mode="wrap")
-    def _omit_missing_audio(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+    def _omit_missing_optional_fields(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, object]:
         data = handler(self)
         if self.audio_path is None:
             data.pop("audio_path", None)
+        if self.examples is None:
+            data.pop("examples", None)
         return data
 
 

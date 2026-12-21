@@ -138,11 +138,12 @@ class SessionStore:
         content: str,
         *,
         audio_path: str | None = None,
+        examples: list[str] | None = None,
     ) -> None:
         """Append a chat message to the session's JSONL transcript."""
         path = self._session_file(session_id)
         path.parent.mkdir(parents=True, exist_ok=True)
-        record = {
+        record: dict[str, object] = {
             "event_type": "chat-message",
             "session_id": session_id,
             "role": role,
@@ -151,6 +152,8 @@ class SessionStore:
         }
         if audio_path is not None:
             record["audio_path"] = audio_path
+        if examples:
+            record["examples"] = examples
         with path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
@@ -162,9 +165,18 @@ class SessionStore:
                 role = event.get("role")
                 content = event.get("content")
                 if role in ("user", "assistant") and isinstance(content, str):
+                    raw_examples = event.get("examples")
+                    examples = (
+                        [item for item in raw_examples if isinstance(item, str)]
+                        if isinstance(raw_examples, list) and raw_examples
+                        else None
+                    )
                     messages.append(
                         SessionMessageItem(
-                            role=role, content=content, audio_path=event.get("audio_path")
+                            role=role,
+                            content=content,
+                            audio_path=event.get("audio_path"),
+                            examples=examples,
                         )
                     )
         return messages

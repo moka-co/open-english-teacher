@@ -16,6 +16,7 @@ from open_english_teacher.api.errors import (
 from open_english_teacher.api.schemas import ChatRequest, ChatResponse
 from open_english_teacher.logging import AgentCallEvent, EventLogger, UserActionEvent
 from open_english_teacher.sessions import SessionStore
+from open_english_teacher.voice.examples import split_examples
 
 
 def create_chat_router(
@@ -59,7 +60,8 @@ def create_chat_router(
                 duration_ms=elapsed_ms,
             )
         )
-        return ChatResponse(reply=reply_text, model=model_name)
+        reply_text, examples = split_examples(reply_text)
+        return ChatResponse(reply=reply_text, model=model_name, examples=examples or None)
 
     @router.post("/api/chat", response_model=ChatResponse, response_model_exclude_none=True)
     def chat(request: ChatRequest) -> ChatResponse:
@@ -94,14 +96,22 @@ def create_chat_router(
                 duration_ms=elapsed_ms,
             )
         )
+        reply_text, examples = split_examples(reply_text)
 
         if session_id is not None:
             latest_user = request.messages[-1]
             if latest_user.role == "user":
                 session_store.append_message(session_id, "user", latest_user.content)
             if reply_text:
-                session_store.append_message(session_id, "assistant", reply_text)
+                session_store.append_message(
+                    session_id, "assistant", reply_text, examples=examples or None
+                )
 
-        return ChatResponse(reply=reply_text, model=model_name, session_id=session_id)
+        return ChatResponse(
+            reply=reply_text,
+            model=model_name,
+            session_id=session_id,
+            examples=examples or None,
+        )
 
     return router

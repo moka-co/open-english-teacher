@@ -91,3 +91,16 @@ def test_load_prompt_when_tutor_system_loaded_opens_relaxed_then_turns_stricter(
     # Assert
     assert "First two exchanges" in rendered
     assert "From the third exchange" in rendered
+
+
+def test_load_prompt_when_tutor_system_loaded_includes_examples_instruction() -> None:
+    # Arrange
+    level = "B2 First"
+
+    # Act
+    rendered = load_prompt("tutor_system", level=level)
+
+    # Assert
+    assert "Spoken Pronunciation Examples" in rendered
+    assert "Examples:" in rendered
+    assert "5" in rendered

@@ -37,9 +37,17 @@ from open_english_teacher.pronunciation import (
     format_report,
 )
 from open_english_teacher.sessions import SessionStore
+from open_english_teacher.voice.examples import split_examples
 from open_english_teacher.voice.messages import build_audio_human_message
 from open_english_teacher.voice.storage import find_recording, save_audio_recording
 from open_english_teacher.voice.transcription import SpokenTranscriber
+from open_english_teacher.voice.tts import (
+    InvalidPronunciationTextError,
+    PronunciationAudioCache,
+    SpeechSynthesisError,
+    SpeechSynthesizer,
+    normalize_pronunciation_text,
+)
 from open_english_teacher.voice.wav_audio import InvalidAudioError, trim_wav_silence
 
 logger = logging.getLogger(__name__)
@@ -95,9 +103,14 @@ def create_voice_router(
     session_store: SessionStore,
     pronunciation_checker: PronunciationChecker | None = None,
     spoken_transcriber: SpokenTranscriber | None = None,
+    speech_synthesizer: SpeechSynthesizer | None = None,
 ) -> APIRouter:
     """Create the router for multimodal voice chat endpoints."""
     router = APIRouter()
+    pronunciation_cache = PronunciationAudioCache(
+        data_dir=data_dir,
+        synthesizer=speech_synthesizer,
+    )
 
     @router.post("/api/voice/transcribe", response_model=VoiceTranscribeResponse)
     def voice_transcribe(request: VoiceTranscribeRequest) -> VoiceTranscribeResponse:
@@ -125,6 +138,40 @@ def create_voice_router(
                 },
             )
         return FileResponse(path, media_type="audio/wav")
+
+    @router.get("/api/voice/pronounce", response_class=FileResponse)
+    def voice_pronounce(text: str = "", session_id: int | None = None) -> FileResponse:
+        """Return British English MP3 audio for a target word or practice phrase."""
+        try:
+            _, normalized_text = normalize_pronunciation_text(text)
+            mp3_path, kind, cached = pronunciation_cache.get_or_create(text)
+        except InvalidPronunciationTextError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "message": str(exc),
+                    "tip": (
+                        "Provide an English word or short practice phrase (up to 300 characters)."
+                    ),
+                },
+            ) from exc
+        except SpeechSynthesisError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "message": "Pronunciation audio is not available right now.",
+                    "tip": "Check your internet connection or TTS setup and try again.",
+                },
+            ) from exc
+
+        event_logger.log_user_action(
+            UserActionEvent(
+                action="pronunciation_example_played",
+                session_id=session_id,
+                metadata={"text": normalized_text, "kind": kind, "cached": cached},
+            )
+        )
+        return FileResponse(mp3_path, media_type="audio/mpeg")
 
     @router.post("/api/voice/chat", response_model=VoiceChatResponse)
     def voice_chat(request: VoiceChatRequest) -> VoiceChatResponse:
@@ -191,13 +238,16 @@ def create_voice_router(
             )
         )
 
+        reply_text, examples = split_examples(reply_text)
         transcript, reply_text = split_transcript(reply_text)
 
         if session_id is not None:
             user_text = f"🎤 {transcript}" if transcript else VOICE_MESSAGE_TEXT
             session_store.append_message(session_id, "user", user_text, audio_path=audio_path)
             if reply_text:
-                session_store.append_message(session_id, "assistant", reply_text)
+                session_store.append_message(
+                    session_id, "assistant", reply_text, examples=examples or None
+                )
 
         return VoiceChatResponse(
             reply=reply_text,
@@ -206,6 +256,7 @@ def create_voice_router(
             model=model_name,
             pronunciation_status=report.status,
             words=report.words,
+            examples=examples or None,
         )
 
     return router

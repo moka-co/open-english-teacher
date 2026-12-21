@@ -2,7 +2,13 @@
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    Field,
+    SerializerFunctionWrapHandler,
+    StringConstraints,
+    model_serializer,
+)
 
 from open_english_teacher.pronunciation.models import WordScore
 
@@ -27,6 +33,7 @@ class ChatResponse(BaseModel):
     reply: str
     model: str
     session_id: int | None = None
+    examples: list[str] | None = None
 
 
 class StatusResponse(BaseModel):
@@ -80,3 +87,11 @@ class VoiceChatResponse(BaseModel):
     model: str
     pronunciation_status: Literal["checked", "no_english", "unavailable"]
     words: list[WordScore] = Field(default_factory=list)
+    examples: list[str] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_missing_examples(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        data = handler(self)
+        if self.examples is None:
+            data.pop("examples", None)
+        return data
