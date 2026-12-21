@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
 
 class SessionRecord(BaseModel):
@@ -34,6 +34,14 @@ class SessionMessageItem(BaseModel):
 
     role: Literal["user", "assistant"]
     content: str
+    audio_path: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_missing_audio(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        data = handler(self)
+        if self.audio_path is None:
+            data.pop("audio_path", None)
+        return data
 
 
 class ActiveSessionPayload(BaseModel):

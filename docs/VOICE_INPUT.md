@@ -8,7 +8,7 @@ You speak to the tutor, it writes down what it heard, answers, and remembers it 
 2. Click the microphone button. The first time, allow microphone access in the browser.
 3. Speak, then click the button again to send. Recording also stops after 30 seconds of silence.
 
-Your message appears as `🎤 Voice message`. The tutor's reply begins with `Transcript: "…"`.
+Your message appears as `🎤 Voice message`, then as `🎤` followed by what was heard, usually while the tutor is still thinking. That quick transcript is made on your computer by Whisper `small` (`POST /api/voice/transcribe`, `voice/transcription.py`; download it with `scripts/download_phonetic_assets.py`). The one in the tutor's reply replaces it, so the two may differ slightly.
 
 ## How a spoken turn travels
 
@@ -24,7 +24,7 @@ Your message appears as `🎤 Voice message`. The tutor's reply begins with `Tra
 
 Backend paths are relative to `src/open_english_teacher/`. The recording keeps the browser's sample rate.
 
-The transcript is part of the tutor's reply, which is how later turns know what you said. The audio itself is sent only once.
+The model writes the transcript as the first line of its reply. The API moves it into your message, which is how later turns know what you said. The audio itself is sent only once.
 
 ## API: `POST /api/voice/chat`
 
@@ -39,7 +39,7 @@ Request:
 Response:
 
 ```json
-{ "reply": "Transcript: \"…\"\n\n…", "audio_path": "audio/<time>_<id>.wav", "model": "google/gemini-3.8-flash" }
+{ "reply": "…", "transcript": "…", "audio_path": "audio/<time>_<id>.wav", "model": "google/gemini-3.8-flash" }
 ```
 
 Errors come as `{ "detail": { "message": "…", "tip": "…" } }`:
@@ -120,3 +120,7 @@ The voice installed on your computer may differ, so the new file may not be iden
 - **American spelling in transcripts.** The model has written "practice" (verb) and "traveling".
 - **Speed.** The times above are well over 3 seconds.
 - **Replies are text only.** The tutor does not speak.
+
+## Replaying a recording
+
+Each voice message has a **Replay** button. It calls `GET /api/voice/recordings/{filename}`, which returns the stored, silence-trimmed WAV from `data/audio/`. Only file names the app generates are accepted. The chat history keeps each recording's `audio_path`, so replay also works on earlier chats. Voice messages saved before this feature have no button.

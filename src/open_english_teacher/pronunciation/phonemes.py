@@ -46,6 +46,8 @@ DICTIONARY_SYMBOLS: dict[str, tuple[str, ...]] = {"ɐ": ("ʌ",)}
 HEARD_EQUIVALENTS: dict[str, frozenset[str]] = {
     "ɐ": frozenset({"ə", "ʌ"}),
     "ᵻ": frozenset({"ɪ", "ə"}),
+    # The weak form of "a" or "of" often comes out as ʌ. Not the other way round.
+    "ʌ": frozenset({"ə"}),
 }
 
 

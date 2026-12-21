@@ -3,6 +3,8 @@ export type ChatRole = "user" | "assistant";
 export interface ChatMessage {
   role: ChatRole;
   content: string;
+  /** Set on spoken turns, so the student can replay the recording. */
+  audio_path?: string;
 }
 
 export interface ChatResponse {

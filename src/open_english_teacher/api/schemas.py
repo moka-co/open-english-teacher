@@ -59,10 +59,23 @@ class VoiceChatRequest(BaseModel):
     session_id: int | None = None
 
 
+class VoiceTranscribeRequest(BaseModel):
+    """Request payload for the quick transcript endpoint."""
+
+    audio_base64: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class VoiceTranscribeResponse(BaseModel):
+    """What was said, or null if it could not be transcribed."""
+
+    transcript: str | None = None
+
+
 class VoiceChatResponse(BaseModel):
     """Response payload returned by the voice chat endpoint."""
 
     reply: str
+    transcript: str | None = None
     audio_path: str
     model: str
     pronunciation_status: Literal["checked", "no_english", "unavailable"]

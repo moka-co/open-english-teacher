@@ -512,8 +512,8 @@ test("test_sidebar_when_delete_all_chats_clicked_clears_history", async () => {
   expect(screen.queryByRole("button", { name: "First chat" })).toBeNull();
 });
 
-test("test_voice_chat_when_mic_toggled_twice_sends_wav_and_displays_tutor_reply", async () => {
-  // Arrange
+/** Fake microphone. The returned function feeds one frame of speech to the recorder. */
+function stubMicrophone() {
   const processorState: {
     onProcess: ((event: AudioProcessingEvent) => void) | null;
   } = { onProcess: null };
@@ -547,11 +547,26 @@ test("test_voice_chat_when_mic_toggled_twice_sends_wav_and_displays_tutor_reply"
     },
   });
 
+  return () => {
+    const speechChunk = new Float32Array(256);
+    speechChunk[10] = 0.4;
+    speechChunk[11] = -0.35;
+    processorState.onProcess?.({
+      inputBuffer: { getChannelData: () => speechChunk },
+    } as unknown as AudioProcessingEvent);
+  };
+}
+
+test("test_voice_chat_when_mic_toggled_twice_sends_wav_and_displays_tutor_reply", async () => {
+  // Arrange
+  const speak = stubMicrophone();
+
   const fetchMock = vi.fn().mockResolvedValue({
     ok: true,
     status: 200,
     json: async () => ({
-      reply: 'Transcript: "Hello tutor"\n\nClear pronunciation!',
+      reply: "Clear pronunciation!",
+      transcript: "Hello tutor",
       audio_path: "audio/20261221T170000Z_12345678.wav",
       model: "google/gemini-3.8-flash",
     }),
@@ -567,22 +582,17 @@ test("test_voice_chat_when_mic_toggled_twice_sends_wav_and_displays_tutor_reply"
   });
   expect(screen.getByText("Recording...")).toBeVisible();
 
-  // Simulate spoken audio frame
-  const speechChunk = new Float32Array(256);
-  speechChunk[10] = 0.4;
-  speechChunk[11] = -0.35;
-  processorState.onProcess?.({
-    inputBuffer: {
-      getChannelData: () => speechChunk,
-    },
-  } as unknown as AudioProcessingEvent);
+  speak();
 
   // Act - 2nd click stops recording and sends audio
   fireEvent.click(stopButton);
 
   // Assert
-  expect(await screen.findByText("🎤 Voice message")).toBeVisible();
+  expect(await screen.findByText("🎤 Hello tutor")).toBeVisible();
   expect(await screen.findByText(/Clear pronunciation!/)).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Replay recording" }),
+  ).toBeVisible();
   await waitFor(() => {
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/voice/chat",
@@ -592,4 +602,29 @@ test("test_voice_chat_when_mic_toggled_twice_sends_wav_and_displays_tutor_reply"
       }),
     );
   });
+});
+
+test("shows the transcript while the tutor is still thinking", async () => {
+  // Arrange
+  const speak = stubMicrophone();
+  const fetchMock = vi.fn().mockImplementation((url: string) => {
+    if (url === "/api/voice/chat") {
+      return new Promise(() => {});
+    }
+    return Promise.resolve({
+      ok: true,
+      json: async () => (url === "/api/voice/transcribe" ? { transcript: "Hello tutor" } : {}),
+    });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
+  const stopButton = await screen.findByRole("button", { name: "Stop recording" });
+  speak();
+  fireEvent.click(stopButton);
+
+  // Assert
+  expect(await screen.findByText("🎤 Hello tutor")).toBeVisible();
 });

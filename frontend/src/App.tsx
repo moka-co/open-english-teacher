@@ -6,7 +6,7 @@ import {
   sendChatMessages,
 } from "./api/chat";
 import { logUserAction } from "./api/events";
-import { sendVoiceChat } from "./api/voice";
+import { sendVoiceChat, transcribeVoice } from "./api/voice";
 import {
   type ActiveSessionPayload,
   type SessionSummary,
@@ -100,19 +100,41 @@ export default function App() {
 
   async function handleVoiceRecorded(wavBase64: string) {
     const priorMessages = messages;
-    setMessages([...priorMessages, { role: "user", content: "🎤 Voice message" }]);
+    const spoken = (transcript: string | null): ChatMessage => ({
+      role: "user",
+      content: `🎤 ${transcript || "Voice message"}`,
+    });
+    setMessages([...priorMessages, spoken(null)]);
     setError(null);
     setIsLoading(true);
 
+    // Runs alongside the tutor's reply so your words show while it is thinking.
+    let quickTranscript: string | null = null;
+    let replied = false;
+    void transcribeVoice(wavBase64)
+      .then((transcript) => {
+        quickTranscript = transcript;
+        if (transcript && !replied) {
+          setMessages([...priorMessages, spoken(transcript)]);
+        }
+      })
+      .catch(() => {});
+
     try {
       const data = await sendVoiceChat(wavBase64, priorMessages, activeSessionId);
+      replied = true;
       setActiveModel(data.model);
-      setMessages((prev) => [
-        ...prev,
+      setMessages([
+        ...priorMessages,
+        {
+          ...spoken(data.transcript || quickTranscript),
+          audio_path: data.audio_path,
+        },
         { role: "assistant", content: data.reply },
       ]);
       refreshSessionList();
     } catch (err) {
+      replied = true;
       applyApiError(err);
     } finally {
       setIsLoading(false);

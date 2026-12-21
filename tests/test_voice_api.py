@@ -67,7 +67,8 @@ def test_voice_chat_endpoint_when_valid_wav_base64_sent_saves_audio_and_returns_
     # Assert
     assert response.status_code == 200
     payload = response.json()
-    assert payload["reply"] == 'Transcript: "Hello tutor"\n\nGreat effort!'
+    assert payload["transcript"] == "Hello tutor"
+    assert payload["reply"] == "Great effort!"
     assert payload["model"] == "google/gemini-3.8-flash"
     assert payload["audio_path"].startswith("audio/")
     assert payload["audio_path"].endswith(".wav")
@@ -187,9 +188,34 @@ def test_voice_chat_endpoint_when_session_id_sent_saves_turn_in_chat_history(
 
     # Assert
     assert resumed["messages"] == [
-        {"role": "user", "content": "\U0001f3a4 Voice message"},
-        {"role": "assistant", "content": 'Transcript: "Hello tutor"\n\nGreat effort!'},
+        {
+            "role": "user",
+            "content": "\U0001f3a4 Hello tutor",
+            "audio_path": resumed["messages"][0]["audio_path"],
+        },
+        {"role": "assistant", "content": "Great effort!"},
     ]
     agent_log = (tmp_path / "logs" / "agent_calls.jsonl").read_text(encoding="utf-8")
     assert audio_b64 not in agent_log
     assert str(session_id) in agent_log
+
+
+def test_voice_chat_endpoint_when_reply_has_no_transcript_keeps_placeholder(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    model = RecordingFakeChatModel(response_content="Great effort!")
+    client = TestClient(create_app(tutor_graph=build_tutor_graph(model=model), data_dir=tmp_path))
+    session_id = client.get("/api/sessions/current").json()["session"]["id"]
+    audio_b64 = _make_wav_b64([2000, -2000, 1500])
+
+    # Act
+    response = client.post(
+        "/api/voice/chat", json={"audio_base64": audio_b64, "session_id": session_id}
+    )
+    resumed = client.get("/api/sessions/current").json()
+
+    # Assert
+    assert response.json()["transcript"] is None
+    assert response.json()["reply"] == "Great effort!"
+    assert resumed["messages"][0]["content"] == "\U0001f3a4 Voice message"

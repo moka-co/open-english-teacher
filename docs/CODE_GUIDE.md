@@ -46,7 +46,7 @@ A spoken message takes a similar path: `audio/useVoiceRecorder.ts` records it, `
 | File | What is in it |
 | --- | --- |
 | `routes_chat.py` | `POST /api/chat` (one conversation turn) and `POST /api/session/start` (opening greeting from the tutor) |
-| `routes_voice.py` | `POST /api/voice/chat`, one spoken turn |
+| `routes_voice.py` | `POST /api/voice/chat`, one spoken turn, and `POST /api/voice/transcribe`, its quick transcript |
 | `routes_sessions.py` | `GET /api/sessions/current`, `POST /api/sessions/{id}/activate`, `POST /api/sessions/clear`, `DELETE /api/sessions/{id}`, `DELETE /api/sessions` |
 | `routes_events.py` | `POST /api/events/action`, which records something the user did in the interface |
 | `routes_status.py` | `GET /health` and `GET /api/status` (is the API key configured?) |
@@ -55,13 +55,15 @@ A spoken message takes a similar path: `audio/useVoiceRecorder.ts` records it, `
 
 ### `voice/`: recorded audio
 
+`transcription.py` makes the quick transcript with a local Whisper model.
+
 | File | What is in it |
 | --- | --- |
 | `wav_audio.py` | Checks the WAV file and trims silence from both ends |
 | `storage.py` | Saves recordings to `data/audio/` |
 | `messages.py` | Builds the audio message sent to the model |
 
-The chat history keeps a spoken turn as `🎤 Voice message`. The tutor's reply starts with the transcript. Details, API and testing: [`VOICE_INPUT.md`](VOICE_INPUT.md).
+The chat history keeps a spoken turn as `🎤` followed by the transcript, or `🎤 Voice message` if there is none. Details, API and testing: [`VOICE_INPUT.md`](VOICE_INPUT.md).
 
 ### `sessions/`: chats and history
 
@@ -134,7 +136,7 @@ Review and Statistics in the sidebar are placeholder pages.
 ## Everything else
 
 - `prompts/`: edit these to change how the tutor behaves. `voice_turn.md` covers spoken turns. The system prompts are read when the graph is built, so restart the backend after editing them.
-- `scripts/first_setup.py`: first installation. Creates `.venv`, installs all packages, downloads the phoneme model, creates the database and `.env`. `--dry-run` only prints the steps.
+- `scripts/first_setup.py`: first installation. Creates `.venv`, installs all packages, downloads the phoneme and Whisper models, creates the database and `.env`. `--dry-run` only prints the steps.
 - `scripts/init_db.py`: creates `data/app.db` with empty tables.
 - `scripts/smoke_voice.py`: sends the test speech to the real model. Run by hand only.
 - `tests/`: one file per area, named `test_<area>.py`. They use fake models and never call OpenRouter.
@@ -160,6 +162,10 @@ python experiments/try_phonetic_model.py think "I think so"
 - The voice is an online service, so it needs a connection and the text is sent to Microsoft.
 - The clips are saved in `data/try_phonetic/` (not in git). The next run overwrites them.
 - It only shows what the model heard. The scoring against the British dictionary is in the app (`pronunciation/`).
+
+### `whisper_model_comparison/`
+
+`compare_whisper_models.py` times Whisper models on your recordings and prints what each one heard. Its `README.md` records the result behind the choice of `small`.
 
 ## Not built yet
 

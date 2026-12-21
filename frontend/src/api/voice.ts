@@ -2,6 +2,7 @@ import { type ChatMessage, postTutorEndpoint } from "./chat";
 
 export interface VoiceChatResponse {
   reply: string;
+  transcript?: string | null;
   audio_path: string;
   model: string;
 }
@@ -18,4 +19,12 @@ export async function sendVoiceChat(
       ? { session_id: sessionId }
       : {}),
   });
+}
+
+export async function transcribeVoice(audioBase64: string): Promise<string | null> {
+  const data = await postTutorEndpoint<{ transcript?: string | null }>(
+    "/api/voice/transcribe",
+    { audio_base64: audioBase64 },
+  );
+  return data.transcript ?? null;
 }

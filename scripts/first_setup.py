@@ -16,8 +16,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = "facebook/wav2vec2-xlsr-53-espeak-cv-ft"
-# The phoneme model and the AI voice used to try it.
-MODEL_PACKAGES = ["torch>=2.6", "transformers>=4.48,<6", "huggingface-hub>=0.26", "edge-tts"]
+# The phoneme model, the local transcript and the AI voice used to try the model.
+MODEL_PACKAGES = ["torch>=2.6", "transformers>=4.48,<6", "huggingface-hub>=0.26"]
+MODEL_PACKAGES += ["faster-whisper>=1.1,<2", "edge-tts"]
 DOWNLOAD_MODEL = (
     "from huggingface_hub import snapshot_download; "
     f"snapshot_download('{MODEL}', allow_patterns=['*.json', 'pytorch_model.bin'])"
