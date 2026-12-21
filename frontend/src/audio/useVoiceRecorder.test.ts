@@ -129,3 +129,75 @@ test("test_use_voice_recorder_when_permission_denied_reports_actionable_tip", as
     }),
   );
 });
+
+test("test_use_voice_recorder_when_unmounted_during_permission_prompt_releases_microphone", async () => {
+  // Arrange
+  const audioMock = setupMockAudio();
+  const onError = vi.fn();
+  const { result, unmount } = renderHook(() =>
+    useVoiceRecorder({ onRecorded: vi.fn(), onError }),
+  );
+
+  // Act
+  await act(async () => {
+    const pendingStart = result.current.startRecording();
+    unmount();
+    await pendingStart;
+  });
+
+  // Assert
+  expect(audioMock.stopTrack).toHaveBeenCalledTimes(1);
+  expect(onError).not.toHaveBeenCalled();
+});
+
+test("test_use_voice_recorder_when_audio_setup_fails_releases_microphone_and_reports_error", async () => {
+  // Arrange
+  const audioMock = setupMockAudio();
+  const close = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal(
+    "AudioContext",
+    class {
+      close = close;
+      createMediaStreamSource() {
+        throw new Error("Audio setup failed");
+      }
+    },
+  );
+  const onError = vi.fn();
+  const { result } = renderHook(() =>
+    useVoiceRecorder({ onRecorded: vi.fn(), onError }),
+  );
+
+  // Act
+  await act(async () => {
+    await result.current.startRecording();
+  });
+
+  // Assert
+  expect(result.current.isRecording).toBe(false);
+  expect(audioMock.stopTrack).toHaveBeenCalledTimes(1);
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(onError).toHaveBeenCalledWith(
+    expect.objectContaining({ message: "Unable to start audio recording." }),
+  );
+});
+
+test("test_use_voice_recorder_when_started_twice_during_permission_prompt_requests_microphone_once", async () => {
+  // Arrange
+  setupMockAudio();
+  const { result } = renderHook(() =>
+    useVoiceRecorder({ onRecorded: vi.fn(), onError: vi.fn() }),
+  );
+
+  // Act
+  await act(async () => {
+    await Promise.all([
+      result.current.startRecording(),
+      result.current.startRecording(),
+    ]);
+  });
+
+  // Assert
+  expect(result.current.isRecording).toBe(true);
+  expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+});

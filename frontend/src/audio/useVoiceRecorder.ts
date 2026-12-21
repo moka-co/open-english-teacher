@@ -54,6 +54,8 @@ export function useVoiceRecorder({
 }: UseVoiceRecorderOptions) {
   const [isRecording, setIsRecording] = useState(false);
 
+  const isMountedRef = useRef(false);
+  const isStartingRef = useRef(false);
   const isRecordingRef = useRef(false);
   const releaseAudioRef = useRef<(() => void) | null>(null);
   const chunksRef = useRef<Float32Array[]>([]);
@@ -99,7 +101,7 @@ export function useVoiceRecorder({
   }
 
   async function startRecording() {
-    if (isRecordingRef.current) {
+    if (isRecordingRef.current || isStartingRef.current) {
       return;
     }
     if (typeof navigator.mediaDevices?.getUserMedia !== "function") {
@@ -110,23 +112,30 @@ export function useVoiceRecorder({
       return;
     }
 
+    // Filled step by step, so a setup that fails halfway still releases the microphone.
+    const cleanups: (() => void)[] = [];
+    releaseAudioRef.current = () => cleanups.forEach((cleanup) => cleanup());
+    isStartingRef.current = true;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      cleanups.push(() => stream.getTracks().forEach((track) => track.stop()));
+      if (!isMountedRef.current) {
+        cleanups.forEach((cleanup) => cleanup());
+        return;
+      }
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext })
           .webkitAudioContext;
       const audioContext = new AudioCtx();
+      cleanups.push(() => void audioContext.close());
       const source = audioContext.createMediaStreamSource(stream);
       const processor = audioContext.createScriptProcessor(4096, 1, 1);
-
-      releaseAudioRef.current = () => {
+      cleanups.push(() => {
         processor.onaudioprocess = null;
         processor.disconnect();
         source.disconnect();
-        stream.getTracks().forEach((track) => track.stop());
-        void audioContext.close();
-      };
+      });
       sampleRateRef.current = audioContext.sampleRate || 16000;
 
       processor.onaudioprocess = (event: AudioProcessingEvent) => {
@@ -149,6 +158,8 @@ export function useVoiceRecorder({
     } catch (err) {
       teardownAudioGraph();
       callbacksRef.current.onError(mapMicrophoneError(err));
+    } finally {
+      isStartingRef.current = false;
     }
   }
 
@@ -161,7 +172,9 @@ export function useVoiceRecorder({
   }
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       isRecordingRef.current = false;
       teardownAudioGraph();
     };

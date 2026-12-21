@@ -1,6 +1,8 @@
 from datetime import datetime
 from pathlib import Path
 
+import pytest
+
 from open_english_teacher.sessions import SessionStore
 
 
@@ -103,3 +105,21 @@ def test_session_store_when_deleted_or_cleared_all_removes_logs_and_rows(
     assert after_delete_all.id != second.id
     assert [s.id for s in final_summaries] == [after_delete_all.id]
     assert store.get_messages(after_delete_all.id) == []
+
+
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\u0085"])
+def test_get_messages_when_content_has_unicode_line_separator_returns_message_intact(
+    tmp_path: Path, separator: str
+) -> None:
+    # Arrange
+    store = SessionStore(data_dir=tmp_path)
+    record = store.get_or_create_active_session()
+    content = f"First line{separator}second line"
+    store.append_message(record.id, "user", content)
+    store.append_message(record.id, "assistant", "Well done!")
+
+    # Act
+    messages = store.get_messages(record.id)
+
+    # Assert
+    assert [message.content for message in messages] == [content, "Well done!"]

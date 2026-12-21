@@ -54,7 +54,8 @@ class SessionStore:
         path = self._session_file(session_id)
         if not path.is_file():
             return []
-        lines = path.read_text(encoding="utf-8").splitlines()
+        # Not `splitlines()`: it also splits on characters like U+2028 inside a message.
+        lines = path.read_text(encoding="utf-8").split("\n")
         return [json.loads(line.strip()) for line in lines if line.strip()]
 
     def _compute_session_minutes(self, session_id: int) -> float:
