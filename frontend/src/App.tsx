@@ -1,24 +1,15 @@
-import { FormEvent, KeyboardEvent, useState } from "react";
+import { FormEvent, KeyboardEvent, useCallback, useRef, useState } from "react";
 
 import {
   ChatApiError,
   type ChatMessage,
   sendChatMessages,
 } from "./api/chat";
-import { MarkdownMessage } from "./components/MarkdownMessage";
-
-type SidebarSection = "home" | "review" | "statistics";
-
-interface ChatErrorState {
-  message: string;
-  tip?: string;
-}
-
-const NAV_ITEMS: { id: SidebarSection; label: string }[] = [
-  { id: "home", label: "Home" },
-  { id: "review", label: "Review" },
-  { id: "statistics", label: "Statistics" },
-];
+import { sendVoiceChat } from "./api/voice";
+import { useVoiceRecorder } from "./audio/useVoiceRecorder";
+import { ChatComposer } from "./components/ChatComposer";
+import { type ChatErrorState, ChatThread } from "./components/ChatThread";
+import { Sidebar, type SidebarSection } from "./components/Sidebar";
 
 const PLACEHOLDER_SECTIONS: Record<
   Exclude<SidebarSection, "home">,
@@ -44,9 +35,12 @@ export default function App() {
   const [error, setError] = useState<ChatErrorState | null>(null);
   const [activeModel, setActiveModel] = useState<string | null>(null);
 
+  const messagesRef = useRef<ChatMessage[]>(messages);
+  messagesRef.current = messages;
+
   const canSend = input.trim().length > 0 && !isLoading;
 
-  function applyApiError(err: unknown) {
+  const applyApiError = useCallback((err: unknown) => {
     if (err instanceof ChatApiError) {
       setError({ message: err.message, tip: err.tip });
     } else {
@@ -55,7 +49,40 @@ export default function App() {
         tip: "Please try again or check the backend server.",
       });
     }
-  }
+  }, []);
+
+  const handleVoiceRecorded = useCallback(
+    async (wavBase64: string) => {
+      const priorMessages = messagesRef.current;
+      const nextMessages: ChatMessage[] = [
+        ...priorMessages,
+        { role: "user", content: "🎤 Voice message" },
+      ];
+
+      setMessages(nextMessages);
+      setError(null);
+      setIsLoading(true);
+
+      try {
+        const data = await sendVoiceChat(wavBase64, priorMessages);
+        setActiveModel(data.model);
+        setMessages((prev) => [
+          ...prev,
+          { role: "assistant", content: data.reply },
+        ]);
+      } catch (err) {
+        applyApiError(err);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [applyApiError],
+  );
+
+  const { isRecording, toggleRecording } = useVoiceRecorder({
+    onRecorded: handleVoiceRecorded,
+    onError: setError,
+  });
 
   async function submitMessage(rawText: string) {
     const trimmed = rawText.trim();
@@ -110,42 +137,11 @@ export default function App() {
 
   return (
     <div className="flex h-screen bg-slate-50 text-slate-900">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white p-5">
-        <div className="mb-6 flex items-center justify-between">
-          <span className="inline-block rounded-md bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
-            B2 First
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleNewSession}
-          className="mb-6 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-sm font-medium text-slate-800 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-        >
-          New session
-        </button>
-
-        <nav aria-label="Primary" className="space-y-1.5">
-          {NAV_ITEMS.map((item) => {
-            const isActive = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveSection(item.id)}
-                aria-current={isActive ? "page" : undefined}
-                className={`w-full rounded-lg px-3 py-2 text-left text-sm font-medium transition ${
-                  isActive
-                    ? "bg-blue-600 text-white"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
-      </aside>
+      <Sidebar
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        onNewSession={handleNewSession}
+      />
 
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-8 py-5">
@@ -177,89 +173,21 @@ export default function App() {
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex-1 overflow-y-auto px-8 py-6">
-              <div className="mx-auto flex max-w-3xl flex-col gap-4">
-                {messages.length === 0 ? (
-                  <p className="py-16 text-center text-sm text-slate-500">
-                    Chat with your English tutor to start practising.
-                  </p>
-                ) : (
-                  messages.map((message, index) => {
-                    const isUser = message.role === "user";
-                    return (
-                      <div
-                        key={index}
-                        className={`flex flex-col ${
-                          isUser ? "items-end" : "items-start"
-                        }`}
-                      >
-                        <span className="mb-1 text-xs font-semibold text-slate-500">
-                          {isUser ? "You" : "Tutor"}
-                        </span>
-                        <div
-                          className={`max-w-xl rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                            isUser
-                              ? "whitespace-pre-wrap bg-blue-600 text-white"
-                              : "border border-slate-200 bg-white text-slate-800 shadow-xs"
-                          }`}
-                        >
-                          {isUser ? (
-                            message.content
-                          ) : (
-                            <MarkdownMessage content={message.content} />
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-
-                {isLoading && (
-                  <div className="flex flex-col items-start">
-                    <span className="mb-1 text-xs font-semibold text-slate-500">
-                      Tutor
-                    </span>
-                    <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 shadow-xs">
-                      Tutor is thinking...
-                    </div>
-                  </div>
-                )}
-
-                {error && (
-                  <div
-                    role="alert"
-                    className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-                  >
-                    <p className="font-semibold">{error.message}</p>
-                    {error.tip && <p className="mt-1 text-red-800">{error.tip}</p>}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="shrink-0 border-t border-slate-200 bg-white px-8 py-4">
-              <form
-                onSubmit={handleSubmit}
-                className="mx-auto flex max-w-3xl items-end gap-3"
-              >
-                <textarea
-                  aria-label="Message"
-                  rows={2}
-                  value={input}
-                  onChange={(event) => setInput(event.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder="Message your English tutor..."
-                  className="flex-1 resize-none rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
-                />
-                <button
-                  type="submit"
-                  disabled={!canSend}
-                  className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
-                >
-                  Send
-                </button>
-              </form>
-            </div>
+            <ChatThread
+              messages={messages}
+              isLoading={isLoading}
+              error={error}
+            />
+            <ChatComposer
+              input={input}
+              canSend={canSend}
+              isLoading={isLoading}
+              isRecording={isRecording}
+              onInputChange={setInput}
+              onSubmit={handleSubmit}
+              onKeyDown={handleKeyDown}
+              onToggleRecording={toggleRecording}
+            />
           </div>
         )}
       </main>

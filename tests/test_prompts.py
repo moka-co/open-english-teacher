@@ -55,3 +55,15 @@ def test_load_prompt_when_agent_restrictions_loaded_includes_goal_and_rules() ->
     assert "learning english" in lowered
     assert "phrase" in lowered
     assert "out loud" in lowered
+
+
+def test_load_prompt_when_voice_turn_loaded_includes_transcript_instruction() -> None:
+    # Arrange
+    level = "B2 First"
+
+    # Act
+    rendered = load_prompt("voice_turn", level=level)
+
+    # Assert
+    assert "B2 First" in rendered
+    assert "Transcript:" in rendered
