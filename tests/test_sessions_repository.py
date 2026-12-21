@@ -1,6 +1,41 @@
+from datetime import datetime
 from pathlib import Path
 
 from open_english_teacher.sessions import SessionStore
+
+
+def _expected_title(started_at: str) -> str:
+    local = datetime.fromisoformat(started_at).astimezone()
+    return f"{local.day} {local:%b}, {local:%H:%M}"
+
+
+def test_session_store_when_chat_is_new_names_it_after_local_start_time(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    store = SessionStore(data_dir=tmp_path)
+
+    # Act
+    record = store.get_or_create_active_session()
+    summary = store.to_summary(record)
+
+    # Assert
+    assert summary.title == _expected_title(record.started_at)
+
+
+def test_session_store_when_message_sent_keeps_default_name(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    store = SessionStore(data_dir=tmp_path)
+    record = store.get_or_create_active_session()
+    default_title = store.to_summary(record).title
+
+    # Act
+    store.append_message(record.id, "user", "Hello tutor")
+
+    # Assert
+    assert store.to_summary(record).title == default_title
 
 
 def test_session_store_when_resumed_returns_latest_open_session_and_messages(
@@ -42,7 +77,7 @@ def test_session_store_when_cleared_archives_old_session_and_opens_new_one(
     assert [s.id for s in summaries] == [second.id, first.id]
     archived = next(s for s in summaries if s.id == first.id)
     assert archived.ended_at is not None
-    assert archived.title == "First topic"
+    assert archived.title == _expected_title(first.started_at)
 
 
 def test_session_store_when_deleted_or_cleared_all_removes_logs_and_rows(

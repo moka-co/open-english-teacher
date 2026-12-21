@@ -1,0 +1,114 @@
+# Code guide
+
+What each section of the project does and what you will find in it.
+
+## Map
+
+```
+src/open_english_teacher/   Python backend
+  main.py                   builds the FastAPI app and connects the pieces
+  api/                      HTTP endpoints
+  agent/                    the LangGraph tutor
+  sessions/                 chats and their history
+  logging/                  event logs and active-time calculation
+  llm.py                    OpenRouter client
+  prompts.py                loads the Markdown prompts
+  db.py                     SQLite schema
+frontend/src/               React interface
+prompts/                    text of the tutor's instructions
+scripts/                    command-line helpers
+tests/                      backend tests
+knowledge-base/             notes on the Cambridge B2 First exam
+data/                       local database, chats and logs (not in git)
+```
+
+## How a chat message travels
+
+1. `ChatComposer` hands the text to `App.tsx`.
+2. `api/chat.ts` sends the conversation to `POST /api/chat`.
+3. `api/routes_chat.py` logs the action and runs the graph in `agent/graph.py`.
+4. The graph adds the system prompt from `prompts/` and calls the model set up in `llm.py`.
+5. The route logs the model call, saves both messages through `sessions/`, and returns the reply.
+6. `ChatThread` shows the reply.
+
+## Backend: `src/open_english_teacher/`
+
+### `main.py`
+
+`create_app()` creates the FastAPI app, sets the CORS rules for the Vite dev server, creates the event logger and session store, and registers the routers. The graph is built on the first request that needs it, so the server starts without an API key. Tests pass in their own graph and data folder here.
+
+### `api/`: HTTP endpoints
+
+| File | What is in it |
+| --- | --- |
+| `routes_chat.py` | `POST /api/chat` (one conversation turn) and `POST /api/session/start` (opening greeting from the tutor) |
+| `routes_sessions.py` | `GET /api/sessions/current`, `POST /api/sessions/{id}/activate`, `POST /api/sessions/clear`, `DELETE /api/sessions/{id}`, `DELETE /api/sessions` |
+| `routes_events.py` | `POST /api/events/action`, which records something the user did in the interface |
+| `routes_status.py` | `GET /health` and `GET /api/status` (is the API key configured?) |
+| `schemas.py` | Request and response models |
+| `errors.py` | Converts messages for LangChain, reads the model's reply, and turns OpenRouter errors into a message plus a tip |
+
+### `sessions/`: chats and history
+
+A "session" is one chat.
+
+| File | What is in it |
+| --- | --- |
+| `repository.py` | `SessionStore`: creates, resumes, clears and deletes chats, saves and reads messages, and names each chat |
+| `models.py` | Data models for a session row, a sidebar entry, a message and the API payload |
+
+- The session's row (times, counters) is in SQLite. Its messages are in `data/sessions/session_<id>.jsonl`.
+- The open chat is the one with no `ended_at`. It is resumed when you reopen the app.
+- A chat's name is its start date and time in this computer's time zone, for example `21 Dec, 18:07`. It is worked out from `started_at`, not stored.
+- A default user row is created if there is none. There is no sign-in yet.
+
+### `logging/`: what happened, and for how long
+
+This is the project's own package, not Python's `logging` module.
+
+| File | What is in it |
+| --- | --- |
+| `events.py` | Event models: `user-action`, `agent-call`, `word-performance` |
+| `writer.py` | `EventLogger`: appends each event to a file in `data/logs/`, and to the chat's own file when it has a session id |
+| `activity.py` | `compute_active_minutes`: adds up the gaps between user actions, ignoring gaps over 3 minutes |
+
+`word-performance` events are defined but nothing records them yet.
+
+### `agent/`: the tutor
+
+`graph.py` holds a LangGraph graph with a single `tutor` node. It puts the system prompt (`tutor_system.md` plus `agent_restrictions.md`) before the conversation and calls the model. It has no tools yet.
+
+### `llm.py`, `prompts.py`, `db.py`
+
+- `llm.py`: reads `OPENROUTER_API_KEY` from the environment or `.env` and creates the model client (`google/gemini-3.8-flash`).
+- `prompts.py`: loads a file from `prompts/` and fills placeholders such as `{level}`.
+- `db.py`: the four tables, `users`, `words`, `sessions` and `sentences`. `words` and `sentences` are not filled yet.
+
+## Frontend: `frontend/src/`
+
+| File | What is in it |
+| --- | --- |
+| `App.tsx` | The page and its state: messages, chat list, errors, and the `/clear` command |
+| `components/Sidebar.tsx` | New session button, navigation, chat history and delete buttons |
+| `components/ChatThread.tsx` | The list of messages, the waiting indicator and errors |
+| `components/ChatComposer.tsx` | The text box. Enter sends, Shift+Enter adds a line |
+| `components/MarkdownMessage.tsx` | Formatting for the tutor's replies |
+| `api/chat.ts` | Sends messages to the tutor |
+| `api/sessions.ts` | Loads, switches, clears and deletes chats |
+| `api/events.ts` | Sends user actions to be logged. A failure here is ignored |
+| `App.test.tsx`, `test/setup.ts` | Frontend tests and their setup |
+
+Review and Statistics in the sidebar are placeholder pages.
+
+## Everything else
+
+- `prompts/`: edit these to change how the tutor behaves. They are read when the graph is built, so restart the backend afterwards.
+- `scripts/init_db.py`: creates `data/app.db` with empty tables.
+- `tests/`: one file per area, named `test_<area>.py`. They use fake models and never call OpenRouter.
+- `.github/workflows/ci.yml`: runs the lint, test and build checks on each push and pull request.
+
+## Not built yet
+
+Voice recording, transcription, phoneme scoring and word review are in the plan in `README.md`, but there is no code for them yet.
+
+See `README.md` for how to run the project and `AGENTS.md` for the working rules.

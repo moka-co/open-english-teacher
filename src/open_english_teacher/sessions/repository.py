@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
@@ -14,8 +15,11 @@ from open_english_teacher.sessions.models import (
     SessionSummaryItem,
 )
 
-DEFAULT_TITLE = "New conversation"
-MAX_TITLE_LENGTH = 40
+
+def default_title(started_at: str) -> str:
+    """Name a chat after its start date and time, in this computer's time zone."""
+    local = datetime.fromisoformat(started_at).astimezone()
+    return f"{local.day} {local:%b}, {local:%H:%M}"
 
 
 class SessionStore:
@@ -160,16 +164,9 @@ class SessionStore:
     def to_summary(self, record: SessionRecord) -> SessionSummaryItem:
         """Build a sidebar summary item for a session record."""
         messages = self.get_messages(record.id)
-        first_user_msg = next((m.content for m in messages if m.role == "user"), None)
-        if first_user_msg:
-            clean = " ".join(first_user_msg.split())
-            title = clean[: MAX_TITLE_LENGTH - 1] + "…" if len(clean) > MAX_TITLE_LENGTH else clean
-        else:
-            title = DEFAULT_TITLE
-
         return SessionSummaryItem(
             id=record.id,
-            title=title,
+            title=default_title(record.started_at),
             started_at=record.started_at,
             ended_at=record.ended_at,
             minutes_active=record.minutes_active,
