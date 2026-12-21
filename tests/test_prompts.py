@@ -40,3 +40,18 @@ def test_load_prompt_when_default_tutor_system_loaded_contains_cambridge_level()
     # Assert
     assert "B2 First" in rendered
     assert "British" in rendered
+
+
+def test_load_prompt_when_agent_restrictions_loaded_includes_goal_and_rules() -> None:
+    # Arrange
+    level = "B2 First"
+
+    # Act
+    rendered = load_prompt("agent_restrictions", level=level)
+    lowered = rendered.lower()
+
+    # Assert
+    assert "B2 First" in rendered
+    assert "learning english" in lowered
+    assert "phrase" in lowered
+    assert "out loud" in lowered

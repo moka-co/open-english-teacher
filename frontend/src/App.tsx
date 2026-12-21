@@ -4,6 +4,7 @@ import {
   ChatApiError,
   type ChatMessage,
   sendChatMessages,
+  startPracticeSession,
 } from "./api/chat";
 
 type SidebarSection = "home" | "review" | "statistics";
@@ -14,6 +15,8 @@ interface ChatErrorState {
 }
 
 const SUGGESTED_PROMPT = "Let's practise B2 travel pronunciation";
+const PHRASE_REQUEST_PROMPT =
+  "Yes, please give me a British English phrase to say out loud.";
 
 const NAV_ITEMS: { id: SidebarSection; label: string }[] = [
   { id: "home", label: "Home" },
@@ -43,8 +46,20 @@ export default function App() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<ChatErrorState | null>(null);
+  const [activeModel, setActiveModel] = useState<string | null>(null);
 
   const canSend = input.trim().length > 0 && !isLoading;
+
+  function applyApiError(err: unknown) {
+    if (err instanceof ChatApiError) {
+      setError({ message: err.message, tip: err.tip });
+    } else {
+      setError({
+        message: "Something went wrong while contacting the tutor.",
+        tip: "Please try again or check the backend server.",
+      });
+    }
+  }
 
   async function submitMessage(rawText: string) {
     const trimmed = rawText.trim();
@@ -64,19 +79,31 @@ export default function App() {
 
     try {
       const data = await sendChatMessages(nextMessages);
+      setActiveModel(data.model);
       setMessages((prev) => [
         ...prev,
         { role: "assistant", content: data.reply },
       ]);
     } catch (err) {
-      if (err instanceof ChatApiError) {
-        setError({ message: err.message, tip: err.tip });
-      } else {
-        setError({
-          message: "Something went wrong while contacting the tutor.",
-          tip: "Please try again or check the backend server.",
-        });
-      }
+      applyApiError(err);
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function handleStartPractice() {
+    if (isLoading) {
+      return;
+    }
+    setError(null);
+    setIsLoading(true);
+
+    try {
+      const data = await startPracticeSession();
+      setActiveModel(data.model);
+      setMessages([{ role: "assistant", content: data.reply }]);
+    } catch (err) {
+      applyApiError(err);
     } finally {
       setIsLoading(false);
     }
@@ -143,13 +170,20 @@ export default function App() {
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="shrink-0 border-b border-slate-200 bg-white px-8 py-5">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Open English Teacher
-          </h1>
-          <p className="mt-0.5 text-sm text-slate-600">
-            Cambridge B2 First pronunciation practice
-          </p>
+        <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-8 py-5">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+              Open English Teacher
+            </h1>
+            <p className="mt-0.5 text-sm text-slate-600">
+              Cambridge B2 First pronunciation practice
+            </p>
+          </div>
+          {activeModel && (
+            <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
+              Connected · {activeModel}
+            </span>
+          )}
         </header>
 
         {activeSection !== "home" ? (
@@ -179,6 +213,24 @@ export default function App() {
                     <p className="mt-3 rounded-lg border border-blue-100 bg-blue-50 px-3.5 py-2.5 text-sm font-medium text-blue-800">
                       &ldquo;{SUGGESTED_PROMPT}&rdquo;
                     </p>
+                    <div className="mt-4 flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        disabled={isLoading}
+                        onClick={() => void handleStartPractice()}
+                        className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                      >
+                        Start practice
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isLoading}
+                        onClick={() => void submitMessage(PHRASE_REQUEST_PROMPT)}
+                        className="rounded-xl border border-blue-200 bg-white px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400"
+                      >
+                        Give me a phrase to say out loud
+                      </button>
+                    </div>
                   </section>
                 ) : (
                   messages.map((message, index) => {
@@ -215,6 +267,18 @@ export default function App() {
                     <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 shadow-xs">
                       Tutor is thinking...
                     </div>
+                  </div>
+                )}
+
+                {messages.length > 0 && !isLoading && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void submitMessage(PHRASE_REQUEST_PROMPT)}
+                      className="rounded-full border border-blue-200 bg-white px-3.5 py-1.5 text-xs font-medium text-blue-700 transition hover:bg-blue-50"
+                    >
+                      Give me a phrase to say out loud
+                    </button>
                   </div>
                 )}
 

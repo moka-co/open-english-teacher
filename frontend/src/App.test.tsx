@@ -125,3 +125,36 @@ test("test_sidebar_when_section_selected_switches_view", () => {
   // Assert
   expect(screen.getByRole("textbox")).toBeVisible();
 });
+
+test("test_home_when_start_practice_clicked_fetches_opening_tutor_prompt", async () => {
+  // Arrange
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      reply:
+        "Hello! Would you like to try a British English phrase to say out loud?",
+      model: "google/gemini-3.8-flash",
+    }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "Start practice" }));
+
+  // Assert
+  expect(
+    await screen.findByText(
+      "Hello! Would you like to try a British English phrase to say out loud?",
+    ),
+  ).toBeVisible();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/session/start",
+    expect.objectContaining({ method: "POST" }),
+  );
+  expect(
+    screen.getByRole("button", { name: "Give me a phrase to say out loud" }),
+  ).toBeVisible();
+});

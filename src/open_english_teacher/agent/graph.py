@@ -27,7 +27,9 @@ def build_tutor_graph(
 ) -> CompiledStateGraph:
     """Build and compile the minimal tutor LangGraph."""
     chat_model = model if model is not None else create_openrouter_chat_model()
-    system_prompt = load_prompt("tutor_system", prompts_dir=prompts_dir, level=level)
+    tutor_prompt = load_prompt("tutor_system", prompts_dir=prompts_dir, level=level)
+    restrictions_prompt = load_prompt("agent_restrictions", prompts_dir=prompts_dir, level=level)
+    system_prompt = f"{tutor_prompt}\n\n{restrictions_prompt}"
 
     def tutor_node(state: TutorAgentState) -> dict[str, list[AnyMessage]]:
         messages = state["messages"]

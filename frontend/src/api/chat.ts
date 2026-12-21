@@ -33,15 +33,16 @@ const DEFAULT_ERROR_MESSAGE = "Unable to reach the tutor right now.";
 const DEFAULT_ERROR_TIP =
   "Check that the backend is running and OPENROUTER_API_KEY is configured in .env.";
 
-export async function sendChatMessages(
-  messages: ChatMessage[],
+async function postTutorEndpoint(
+  endpoint: string,
+  body?: unknown,
 ): Promise<ChatResponse> {
   let response: Response;
   try {
-    response = await fetch("/api/chat", {
+    response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages }),
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch {
     throw new ChatApiError(DEFAULT_ERROR_MESSAGE, DEFAULT_ERROR_TIP);
@@ -71,4 +72,14 @@ export async function sendChatMessages(
   }
 
   return (await response.json()) as ChatResponse;
+}
+
+export async function sendChatMessages(
+  messages: ChatMessage[],
+): Promise<ChatResponse> {
+  return postTutorEndpoint("/api/chat", { messages });
+}
+
+export async function startPracticeSession(): Promise<ChatResponse> {
+  return postTutorEndpoint("/api/session/start");
 }

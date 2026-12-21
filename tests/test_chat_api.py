@@ -138,3 +138,23 @@ def test_chat_endpoint_when_upstream_fails_returns_bad_gateway_with_tip() -> Non
     detail = response.json()["detail"]
     assert detail["message"]
     assert detail["tip"]
+
+
+def test_session_start_endpoint_when_called_returns_tutor_opening_prompt() -> None:
+    # Arrange
+    opening_reply = (
+        "Hello! Let's practise British English for B2 First. "
+        "Would you like to try a phrase to say out loud?"
+    )
+    graph = build_tutor_graph(model=FakeChatModel(response_content=opening_reply))
+    client = TestClient(create_app(tutor_graph=graph))
+
+    # Act
+    response = client.post("/api/session/start")
+
+    # Assert
+    assert response.status_code == 200
+    assert response.json() == {
+        "reply": opening_reply,
+        "model": "google/gemini-3.8-flash",
+    }

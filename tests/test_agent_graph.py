@@ -65,3 +65,19 @@ def test_tutor_graph_when_system_message_already_present_does_not_duplicate_it()
     system_messages = [msg for msg in sent_messages if isinstance(msg, SystemMessage)]
     assert len(system_messages) == 1
     assert system_messages[0].content == "Custom system"
+
+
+def test_tutor_graph_when_invoked_includes_restrictions_in_system_message() -> None:
+    # Arrange
+    fake_model = FakeTutorChatModel()
+    graph = build_tutor_graph(model=fake_model, level="B2 First")
+
+    # Act
+    graph.invoke({"messages": [HumanMessage(content="Hello")]})
+
+    # Assert
+    assert len(fake_model.calls) == 1
+    system_content = str(fake_model.calls[0][0].content).lower()
+    assert "b2 first" in system_content
+    assert "learning english" in system_content
+    assert "out loud" in system_content
