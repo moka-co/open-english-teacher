@@ -221,3 +221,36 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local project specs
+/specs.md
+
+# Project data
+data/
+
+# Audio files
+*.wav
+*.mp3
+*.ogg
+*.webm
+*.m4a
+*.flac
+
+# SQLite files
+*.db
+*.sqlite
+*.sqlite3
+
+# External / copyrighted material directories
+cambridge-materials/
+isle/
+
+# Frontend / worktree directories
+node_modules/
+frontend/dist/
+.worktrees/
+
+# Environment variants
+.env.*
+!.env.example
+
