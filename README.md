@@ -8,6 +8,8 @@ An AI agent that helps you practise and improve your British English pronunciati
 - **Voice interaction & transcription** using `google/gemini-3.8-flash` via OpenRouter.
 - **Phoneme scoring** using `facebook/wav2vec2-xlsr-53-espeak-cv-ft` compared against a British phonetic dictionary.
 
+How voice input works and how to test it: [`docs/VOICE_INPUT.md`](docs/VOICE_INPUT.md).
+
 ## Tech Stack
 
 - **Backend**: Python, FastAPI, LangGraph, SQLite

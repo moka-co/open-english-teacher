@@ -60,7 +60,7 @@ A spoken message takes a similar path: `audio/useVoiceRecorder.ts` records it, `
 | `storage.py` | Saves recordings to `data/audio/` |
 | `messages.py` | Builds the audio message sent to the model |
 
-The chat history keeps a spoken turn as `🎤 Voice message`. The tutor's reply starts with the transcript.
+The chat history keeps a spoken turn as `🎤 Voice message`. The tutor's reply starts with the transcript. Details, API and testing: [`VOICE_INPUT.md`](VOICE_INPUT.md).
 
 ### `sessions/`: chats and history
 
@@ -121,6 +121,7 @@ Review and Statistics in the sidebar are placeholder pages.
 
 - `prompts/`: edit these to change how the tutor behaves. `voice_turn.md` covers spoken turns. The system prompts are read when the graph is built, so restart the backend after editing them.
 - `scripts/init_db.py`: creates `data/app.db` with empty tables.
+- `scripts/smoke_voice.py`: sends the test speech to the real model. Run by hand only.
 - `tests/`: one file per area, named `test_<area>.py`. They use fake models and never call OpenRouter.
 - `.github/workflows/ci.yml`: runs the lint, test and build checks on each push and pull request.
 

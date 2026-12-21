@@ -236,6 +236,8 @@ data/
 *.webm
 *.m4a
 *.flac
+# Exception: computer-generated speech of original sentences, used by tests
+!tests/fixtures/speech/*.wav
 
 # SQLite files
 *.db
