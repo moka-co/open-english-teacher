@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
+from open_english_teacher.prompts import load_prompt
 from open_english_teacher.pronunciation import (
     BritfoneDictionary,
     LLMTranscriber,
@@ -168,3 +169,15 @@ def test_resample_when_rate_is_48k_averages_down_to_16k() -> None:
 
     # Assert
     assert resampled == pytest.approx([0.3, 0.9])
+
+
+def test_load_prompt_when_transcribing_asks_for_words_beyond_the_proposed_sentence() -> None:
+    # Arrange
+    tutor_message = "Say: The ship is big."
+
+    # Act
+    prompt = load_prompt("transcribe_intended", tutor_message=tutor_message)
+
+    # Assert
+    assert tutor_message in prompt
+    assert "every other word they said" in prompt
