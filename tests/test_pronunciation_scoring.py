@@ -115,3 +115,25 @@ def test_score_sentence_when_error_equals_threshold_keeps_word_correct(tmp_path:
     # Assert
     assert words[0].error == 0.25
     assert not words[0].wrong
+
+
+def test_score_sentence_when_weak_vowel_heard_as_strut_flags_no_word(tmp_path: Path) -> None:
+    # Arrange
+    heard = "ʌ ʃ ɪ p ʌ v"
+
+    # Act
+    words = _score(tmp_path, "a ship of", heard)
+
+    # Assert
+    assert [word.error for word in words] == [0.0, 0.0, 0.0]
+
+
+def test_score_sentence_when_strut_said_as_schwa_still_flags_the_word(tmp_path: Path) -> None:
+    # Arrange
+    heard = "k ə p"
+
+    # Act
+    words = _score(tmp_path, "cup", heard)
+
+    # Assert
+    assert words[0].wrong

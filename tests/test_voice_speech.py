@@ -120,5 +120,5 @@ def test_voice_chat_when_followed_by_text_turn_gives_model_the_transcript(
     # Assert
     assert response.status_code == 200
     contents = [message.content for message in model.recorded_messages[-1]]
-    assert FAKE_REPLY in contents
+    assert "\U0001f3a4 Hello teacher. Last summer I visited Edinburgh." in contents
     assert contents[-1] == "Which city did I visit?"

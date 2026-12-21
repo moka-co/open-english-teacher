@@ -8,6 +8,10 @@ from open_english_teacher.pronunciation import BritfoneDictionary
 DICTIONARY_LINES = """\
 THE(1), ð ə
 THE(2), ð iː
+A(1), ə
+A(2), ˈeɪ
+OF(1), ə v
+OF(2), ˈɒ v
 SHIP, ʃ ˈɪ p
 IS, ˈɪ z
 BIG, b ˈɪ g

@@ -2,6 +2,8 @@
 
 import base64
 import binascii
+import logging
+import re
 from collections.abc import Callable
 from pathlib import Path
 from time import perf_counter
@@ -15,7 +17,12 @@ from open_english_teacher.api.errors import (
     raise_chat_http_error,
     to_langchain_messages,
 )
-from open_english_teacher.api.schemas import VoiceChatRequest, VoiceChatResponse
+from open_english_teacher.api.schemas import (
+    VoiceChatRequest,
+    VoiceChatResponse,
+    VoiceTranscribeRequest,
+    VoiceTranscribeResponse,
+)
 from open_english_teacher.logging import (
     AgentCallEvent,
     EventLogger,
@@ -31,10 +38,51 @@ from open_english_teacher.pronunciation import (
 from open_english_teacher.sessions import SessionStore
 from open_english_teacher.voice.messages import build_audio_human_message
 from open_english_teacher.voice.storage import save_audio_recording
+from open_english_teacher.voice.transcription import SpokenTranscriber
 from open_english_teacher.voice.wav_audio import InvalidAudioError, trim_wav_silence
+
+logger = logging.getLogger(__name__)
 
 # Matches the placeholder the chat thread shows for a spoken turn.
 VOICE_MESSAGE_TEXT = "🎤 Voice message"
+
+# The first line prompts/voice_turn.md asks the model to write.
+TRANSCRIPT_LINE = re.compile(r'\A\**Transcript:\**\s*["“](.+)["”]\**[ \t]*$', re.MULTILINE)
+
+
+def split_transcript(reply: str) -> tuple[str | None, str]:
+    """Separate what the student said from the tutor's feedback."""
+    match = TRANSCRIPT_LINE.match(reply)
+    feedback = reply[match.end() :].strip() if match else ""
+    if not feedback:
+        return None, reply
+    return match.group(1).strip(), feedback
+
+
+def decode_recording(audio_base64: str) -> bytes:
+    """Decode and trim a base64 WAV, raising 400 if it is unusable."""
+    try:
+        raw_wav = base64.b64decode(audio_base64, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": "Invalid base64 audio payload.",
+                "tip": "Re-record your message and try sending it again.",
+            },
+        ) from exc
+
+    try:
+        trimmed_wav = trim_wav_silence(raw_wav)
+    except InvalidAudioError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "message": str(exc),
+                "tip": "Speak clearly into your microphone and try recording again.",
+            },
+        ) from exc
+    return trimmed_wav
 
 
 def create_voice_router(
@@ -45,34 +93,28 @@ def create_voice_router(
     event_logger: EventLogger,
     session_store: SessionStore,
     pronunciation_checker: PronunciationChecker | None = None,
+    spoken_transcriber: SpokenTranscriber | None = None,
 ) -> APIRouter:
     """Create the router for multimodal voice chat endpoints."""
     router = APIRouter()
 
+    @router.post("/api/voice/transcribe", response_model=VoiceTranscribeResponse)
+    def voice_transcribe(request: VoiceTranscribeRequest) -> VoiceTranscribeResponse:
+        """Transcribe a recording quickly. The chat turn works without it, so never fail."""
+        trimmed_wav = decode_recording(request.audio_base64)
+        if spoken_transcriber is None:
+            return VoiceTranscribeResponse()
+        try:
+            transcript = spoken_transcriber.transcribe(trimmed_wav)
+        except Exception as exc:
+            logger.warning("Quick transcript unavailable: %s", exc)
+            return VoiceTranscribeResponse()
+        return VoiceTranscribeResponse(transcript=transcript or None)
+
     @router.post("/api/voice/chat", response_model=VoiceChatResponse)
     def voice_chat(request: VoiceChatRequest) -> VoiceChatResponse:
         """Decode, trim, store, and send spoken WAV audio to the tutor graph."""
-        try:
-            raw_wav = base64.b64decode(request.audio_base64, validate=True)
-        except (binascii.Error, ValueError) as exc:
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "message": "Invalid base64 audio payload.",
-                    "tip": "Re-record your message and try sending it again.",
-                },
-            ) from exc
-
-        try:
-            trimmed_wav = trim_wav_silence(raw_wav)
-        except InvalidAudioError as exc:
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "message": str(exc),
-                    "tip": "Speak clearly into your microphone and try recording again.",
-                },
-            ) from exc
+        trimmed_wav = decode_recording(request.audio_base64)
 
         audio_path = save_audio_recording(trimmed_wav, data_dir=data_dir)
         report = PronunciationReport(status="unavailable")
@@ -134,13 +176,17 @@ def create_voice_router(
             )
         )
 
+        transcript, reply_text = split_transcript(reply_text)
+
         if session_id is not None:
-            session_store.append_message(session_id, "user", VOICE_MESSAGE_TEXT)
+            user_text = f"🎤 {transcript}" if transcript else VOICE_MESSAGE_TEXT
+            session_store.append_message(session_id, "user", user_text)
             if reply_text:
                 session_store.append_message(session_id, "assistant", reply_text)
 
         return VoiceChatResponse(
             reply=reply_text,
+            transcript=transcript,
             audio_path=audio_path,
             model=model_name,
             pronunciation_status=report.status,

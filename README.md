@@ -20,7 +20,7 @@ How voice input works and how to test it: [`docs/VOICE_INPUT.md`](docs/VOICE_INP
 
 ## Local Development
 
-Quick setup (needs Python 3.12+ and Node.js; downloads all packages and the phoneme model, well over 1 GB):
+Quick setup (needs Python 3.12+ and Node.js; downloads all packages, the phoneme model and Whisper, well over 1 GB):
 
 ```bash
 python scripts/first_setup.py
