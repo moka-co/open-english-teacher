@@ -222,8 +222,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Local project specs
+# Local project specs & task list
 /specs.md
+/tasks.md
 
 # Project data
 data/
