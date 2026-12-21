@@ -1,12 +1,7 @@
-import type { ChatMessage } from "../api/chat";
+import type { ChatErrorState, ChatMessage } from "../api/chat";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { PronunciationExamples } from "./PronunciationExamples";
 import { ReplayButton } from "./ReplayButton";
-
-export interface ChatErrorState {
-  message: string;
-  tip?: string;
-}
 
 interface ChatThreadProps {
   messages: ChatMessage[];
@@ -60,14 +55,12 @@ export function ChatThread({
                     )}
                   </div>
                 </div>
-                {!isUser &&
-                  message.examples &&
-                  message.examples.length > 0 && (
-                    <PronunciationExamples
-                      examples={message.examples}
-                      sessionId={sessionId}
-                    />
-                  )}
+                {!isUser && !!message.examples?.length && (
+                  <PronunciationExamples
+                    examples={message.examples}
+                    sessionId={sessionId}
+                  />
+                )}
               </div>
             );
           })

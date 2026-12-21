@@ -1,35 +1,23 @@
 """Voice chat route for spoken WAV audio turns."""
 
 import base64
-import binascii
 import logging
 import re
 from collections.abc import Callable
 from pathlib import Path
-from time import perf_counter
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from fastapi.responses import FileResponse
 from langgraph.graph.state import CompiledStateGraph
 
-from open_english_teacher.api.errors import (
-    extract_reasoning_text,
-    extract_reply_text,
-    raise_chat_http_error,
-    to_langchain_messages,
-)
+from open_english_teacher.api.errors import http_error, run_tutor_turn, to_langchain_messages
 from open_english_teacher.api.schemas import (
     VoiceChatRequest,
     VoiceChatResponse,
     VoiceTranscribeRequest,
     VoiceTranscribeResponse,
 )
-from open_english_teacher.logging import (
-    AgentCallEvent,
-    EventLogger,
-    UserActionEvent,
-    WordPerformanceEvent,
-)
+from open_english_teacher.logging import EventLogger, UserActionEvent, WordPerformanceEvent
 from open_english_teacher.prompts import load_prompt
 from open_english_teacher.pronunciation import (
     PronunciationChecker,
@@ -37,7 +25,6 @@ from open_english_teacher.pronunciation import (
     format_report,
 )
 from open_english_teacher.sessions import SessionStore
-from open_english_teacher.voice.examples import split_examples
 from open_english_teacher.voice.messages import build_audio_human_message
 from open_english_teacher.voice.storage import find_recording, save_audio_recording
 from open_english_teacher.voice.transcription import SpokenTranscriber
@@ -72,26 +59,15 @@ def decode_recording(audio_base64: str) -> bytes:
     """Decode and trim a base64 WAV, raising 400 if it is unusable."""
     try:
         raw_wav = base64.b64decode(audio_base64, validate=True)
-    except (binascii.Error, ValueError) as exc:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "message": "Invalid base64 audio payload.",
-                "tip": "Re-record your message and try sending it again.",
-            },
-        ) from exc
+    except ValueError as exc:
+        tip = "Re-record your message and try sending it again."
+        raise http_error(400, "Invalid base64 audio payload.", tip) from exc
 
     try:
-        trimmed_wav = trim_wav_silence(raw_wav)
+        return trim_wav_silence(raw_wav)
     except InvalidAudioError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "message": str(exc),
-                "tip": "Speak clearly into your microphone and try recording again.",
-            },
-        ) from exc
-    return trimmed_wav
+        tip = "Speak clearly into your microphone and try recording again."
+        raise http_error(400, str(exc), tip) from exc
 
 
 def create_voice_router(
@@ -107,22 +83,18 @@ def create_voice_router(
 ) -> APIRouter:
     """Create the router for multimodal voice chat endpoints."""
     router = APIRouter()
-    pronunciation_cache = PronunciationAudioCache(
-        data_dir=data_dir,
-        synthesizer=speech_synthesizer,
-    )
+    pronunciation_cache = PronunciationAudioCache(data_dir=data_dir, synthesizer=speech_synthesizer)
 
-    @router.post("/api/voice/transcribe", response_model=VoiceTranscribeResponse)
+    @router.post("/api/voice/transcribe")
     def voice_transcribe(request: VoiceTranscribeRequest) -> VoiceTranscribeResponse:
         """Transcribe a recording quickly. The chat turn works without it, so never fail."""
         trimmed_wav = decode_recording(request.audio_base64)
-        if spoken_transcriber is None:
-            return VoiceTranscribeResponse()
-        try:
-            transcript = spoken_transcriber.transcribe(trimmed_wav)
-        except Exception as exc:
-            logger.warning("Quick transcript unavailable: %s", exc)
-            return VoiceTranscribeResponse()
+        transcript = None
+        if spoken_transcriber is not None:
+            try:
+                transcript = spoken_transcriber.transcribe(trimmed_wav)
+            except Exception as exc:
+                logger.warning("Quick transcript unavailable: %s", exc)
         return VoiceTranscribeResponse(transcript=transcript or None)
 
     @router.get("/api/voice/recordings/{filename}", response_class=FileResponse)
@@ -130,13 +102,8 @@ def create_voice_router(
         """Send back one of the student's own recordings so they can replay it."""
         path = find_recording(filename, data_dir=data_dir)
         if path is None:
-            raise HTTPException(
-                status_code=404,
-                detail={
-                    "message": "That recording is no longer available.",
-                    "tip": "Record the sentence again to listen to it.",
-                },
-            )
+            tip = "Record the sentence again to listen to it."
+            raise http_error(404, "That recording is no longer available.", tip)
         return FileResponse(path, media_type="audio/wav")
 
     @router.get("/api/voice/pronounce", response_class=FileResponse)
@@ -146,23 +113,12 @@ def create_voice_router(
             _, normalized_text = normalize_pronunciation_text(text)
             mp3_path, kind, cached = pronunciation_cache.get_or_create(text)
         except InvalidPronunciationTextError as exc:
-            raise HTTPException(
-                status_code=400,
-                detail={
-                    "message": str(exc),
-                    "tip": (
-                        "Provide an English word or short practice phrase (up to 300 characters)."
-                    ),
-                },
-            ) from exc
+            tip = "Provide an English word or short practice phrase (up to 300 characters)."
+            raise http_error(400, str(exc), tip) from exc
         except SpeechSynthesisError as exc:
-            raise HTTPException(
-                status_code=503,
-                detail={
-                    "message": "Pronunciation audio is not available right now.",
-                    "tip": "Check your internet connection or TTS setup and try again.",
-                },
-            ) from exc
+            tip = "Check your internet connection or TTS setup and try again."
+            message = "Pronunciation audio is not available right now."
+            raise http_error(503, message, tip) from exc
 
         event_logger.log_user_action(
             UserActionEvent(
@@ -173,11 +129,11 @@ def create_voice_router(
         )
         return FileResponse(mp3_path, media_type="audio/mpeg")
 
-    @router.post("/api/voice/chat", response_model=VoiceChatResponse)
+    @router.post("/api/voice/chat")
     def voice_chat(request: VoiceChatRequest) -> VoiceChatResponse:
         """Decode, trim, store, and send spoken WAV audio to the tutor graph."""
+        session_id = request.session_id
         trimmed_wav = decode_recording(request.audio_base64)
-
         audio_path = save_audio_recording(trimmed_wav, data_dir=data_dir)
         report = PronunciationReport(status="unavailable")
         if pronunciation_checker is not None:
@@ -188,7 +144,7 @@ def create_voice_router(
         if report.status == "checked":
             event_logger.log_word_performance(
                 WordPerformanceEvent(
-                    session_id=request.session_id,
+                    session_id=session_id,
                     sentence=report.sentence,
                     # Keyed by position too, so a repeated word keeps both scores.
                     word_scores={
@@ -200,11 +156,8 @@ def create_voice_router(
                 )
             )
 
-        voice_prompt = load_prompt("voice_turn", level="B2 First")
-        voice_prompt = f"{voice_prompt}\n\n{format_report(report)}"
+        voice_prompt = f"{load_prompt('voice_turn', level='B2 First')}\n\n{format_report(report)}"
         audio_message = build_audio_human_message(trimmed_wav, prompt_text=voice_prompt)
-        history_messages = to_langchain_messages(request.messages)
-        session_id = request.session_id
         event_logger.log_user_action(
             UserActionEvent(
                 action="voice_message_sent",
@@ -213,41 +166,24 @@ def create_voice_router(
             )
         )
 
-        start = perf_counter()
-        try:
-            graph = get_graph()
-            result = graph.invoke({"messages": [*history_messages, audio_message]})
-        except Exception as exc:
-            raise_chat_http_error(exc)
-
-        elapsed_ms = round((perf_counter() - start) * 1000.0, 2)
-        messages = result.get("messages", [])
-        last_message = messages[-1] if messages else None
-        reply_text = extract_reply_text(last_message.content) if last_message else ""
-        event_logger.log_agent_call(
-            AgentCallEvent(
-                session_id=session_id,
-                model=model_name,
-                input_messages=[
-                    *[item.model_dump() for item in request.messages],
-                    {"role": "user", "content": VOICE_MESSAGE_TEXT, "audio_path": audio_path},
-                ],
-                reply=reply_text,
-                cot=extract_reasoning_text(last_message),
-                duration_ms=elapsed_ms,
-            )
+        reply_text, examples = run_tutor_turn(
+            [*to_langchain_messages(request.messages), audio_message],
+            get_graph=get_graph,
+            event_logger=event_logger,
+            model_name=model_name,
+            logged_messages=[
+                *[item.model_dump() for item in request.messages],
+                {"role": "user", "content": VOICE_MESSAGE_TEXT, "audio_path": audio_path},
+            ],
+            session_id=session_id,
         )
-
-        reply_text, examples = split_examples(reply_text)
         transcript, reply_text = split_transcript(reply_text)
 
         if session_id is not None:
             user_text = f"🎤 {transcript}" if transcript else VOICE_MESSAGE_TEXT
             session_store.append_message(session_id, "user", user_text, audio_path=audio_path)
             if reply_text:
-                session_store.append_message(
-                    session_id, "assistant", reply_text, examples=examples or None
-                )
+                session_store.append_message(session_id, "assistant", reply_text, examples=examples)
 
         return VoiceChatResponse(
             reply=reply_text,
@@ -256,7 +192,7 @@ def create_voice_router(
             model=model_name,
             pronunciation_status=report.status,
             words=report.words,
-            examples=examples or None,
+            examples=examples,
         )
 
     return router

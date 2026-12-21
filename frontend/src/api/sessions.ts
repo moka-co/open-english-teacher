@@ -19,15 +19,12 @@ async function requestSession(
   endpoint: string,
   method: "GET" | "POST" | "DELETE",
 ): Promise<ActiveSessionPayload> {
-  let response: Response;
-  try {
-    response = await fetch(endpoint, { method });
-  } catch {
+  const response = await fetch(endpoint, { method }).catch(() => {
     throw new ChatApiError(
       "Unable to reach conversation history.",
       "Check that the backend server is running.",
     );
-  }
+  });
 
   if (!response.ok) {
     throw new ChatApiError(
@@ -39,26 +36,16 @@ async function requestSession(
   return (await response.json()) as ActiveSessionPayload;
 }
 
-export async function fetchCurrentSession(): Promise<ActiveSessionPayload> {
-  return requestSession("/api/sessions/current", "GET");
-}
+export const fetchCurrentSession = () =>
+  requestSession("/api/sessions/current", "GET");
 
-export async function activateSession(
-  sessionId: number,
-): Promise<ActiveSessionPayload> {
-  return requestSession(`/api/sessions/${sessionId}/activate`, "POST");
-}
+export const activateSession = (sessionId: number) =>
+  requestSession(`/api/sessions/${sessionId}/activate`, "POST");
 
-export async function clearCurrentSession(): Promise<ActiveSessionPayload> {
-  return requestSession("/api/sessions/clear", "POST");
-}
+export const clearCurrentSession = () =>
+  requestSession("/api/sessions/clear", "POST");
 
-export async function deleteSession(
-  sessionId: number,
-): Promise<ActiveSessionPayload> {
-  return requestSession(`/api/sessions/${sessionId}`, "DELETE");
-}
+export const deleteSession = (sessionId: number) =>
+  requestSession(`/api/sessions/${sessionId}`, "DELETE");
 
-export async function deleteAllSessions(): Promise<ActiveSessionPayload> {
-  return requestSession("/api/sessions", "DELETE");
-}
+export const deleteAllSessions = () => requestSession("/api/sessions", "DELETE");

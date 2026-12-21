@@ -1,98 +1,89 @@
-"""Shared message conversion and HTTP error mapping helpers."""
+"""Shared tutor invocation, message conversion and HTTP error mapping helpers."""
 
-from typing import Any, NoReturn
+from collections.abc import Callable
+from time import perf_counter
+from typing import Any
 
 import openai
 from fastapi import HTTPException
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
+from langgraph.graph.state import CompiledStateGraph
 
 from open_english_teacher.api.schemas import ChatMessageInput
 from open_english_teacher.llm import OpenRouterConfigError
+from open_english_teacher.logging import AgentCallEvent, EventLogger
+from open_english_teacher.voice.examples import split_examples
 
 
-def extract_reply_text(content: Any) -> str:
-    """Extract plain text from a LangChain AIMessage content payload."""
-    if isinstance(content, str):
-        return content.strip()
-    if isinstance(content, list):
-        parts: list[str] = []
-        for block in content:
-            if isinstance(block, str):
-                parts.append(block)
-            elif isinstance(block, dict) and block.get("type") == "text":
-                text = block.get("text")
-                if isinstance(text, str):
-                    parts.append(text)
-        return "".join(parts).strip()
-    return str(content).strip()
-
-
-def extract_reasoning_text(message: Any) -> str | None:
+def extract_reasoning_text(message: AnyMessage) -> str | None:
     """Extract optional CoT/reasoning text from an AIMessage if present."""
-    if not isinstance(message, AIMessage):
-        return None
     for source in (message.additional_kwargs, message.response_metadata):
-        if isinstance(source, dict):
-            reasoning = source.get("reasoning") or source.get("reasoning_content")
-            if isinstance(reasoning, str) and reasoning.strip():
-                return reasoning.strip()
+        reasoning = source.get("reasoning") or source.get("reasoning_content")
+        if isinstance(reasoning, str) and reasoning.strip():
+            return reasoning.strip()
     return None
 
 
 def to_langchain_messages(messages: list[ChatMessageInput]) -> list[AnyMessage]:
     """Convert API chat messages to LangChain message objects."""
-    converted: list[AnyMessage] = []
-    for item in messages:
-        if item.role == "user":
-            converted.append(HumanMessage(content=item.content))
-        else:
-            converted.append(AIMessage(content=item.content))
-    return converted
+    return [
+        (HumanMessage if item.role == "user" else AIMessage)(content=item.content)
+        for item in messages
+    ]
 
 
-def raise_chat_http_error(exc: Exception) -> NoReturn:
+def http_error(status_code: int, message: str, tip: str) -> HTTPException:
+    """Build an HTTP error with the message and tip the frontend shows."""
+    return HTTPException(status_code=status_code, detail={"message": message, "tip": tip})
+
+
+def chat_http_error(exc: Exception) -> HTTPException:
     """Translate LLM/OpenRouter errors into structured FastAPI HTTP errors."""
     if isinstance(exc, OpenRouterConfigError):
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "message": str(exc),
-                "tip": "Add OPENROUTER_API_KEY=... to your .env file and restart the backend.",
-            },
-        ) from exc
+        tip = "Add OPENROUTER_API_KEY=... to your .env file and restart the backend."
+        return http_error(503, str(exc), tip)
     if isinstance(exc, openai.AuthenticationError):
-        raise HTTPException(
-            status_code=401,
-            detail={
-                "message": "OpenRouter rejected the API key.",
-                "tip": "Check that OPENROUTER_API_KEY in .env is valid on openrouter.ai.",
-            },
-        ) from exc
+        tip = "Check that OPENROUTER_API_KEY in .env is valid on openrouter.ai."
+        return http_error(401, "OpenRouter rejected the API key.", tip)
     if isinstance(exc, openai.RateLimitError):
-        raise HTTPException(
-            status_code=429,
-            detail={
-                "message": "OpenRouter rate limit or quota reached.",
-                "tip": "Wait a moment or check your OpenRouter usage limits and credits.",
-            },
-        ) from exc
+        tip = "Wait a moment or check your OpenRouter usage limits and credits."
+        return http_error(429, "OpenRouter rate limit or quota reached.", tip)
     if isinstance(exc, openai.APIStatusError):
-        tip = (
-            "Your OpenRouter account may need credits; check your balance on openrouter.ai."
-            if exc.status_code == 402
-            else "Check model availability and your OpenRouter request configuration, then retry."
+        tip = "Check model availability and your OpenRouter request configuration, then retry."
+        if exc.status_code == 402:
+            tip = "Your OpenRouter account may need credits; check your balance on openrouter.ai."
+        return http_error(502, f"OpenRouter returned status {exc.status_code}.", tip)
+    tip = "Check your internet connection and OpenRouter status, then try again."
+    return http_error(502, f"Failed to reach OpenRouter: {exc}", tip)
+
+
+def run_tutor_turn(
+    messages: list[AnyMessage],
+    *,
+    get_graph: Callable[[], CompiledStateGraph],
+    event_logger: EventLogger,
+    model_name: str,
+    logged_messages: list[dict[str, Any]],
+    session_id: int | None = None,
+) -> tuple[str, list[str] | None]:
+    """Ask the tutor, log the call, and return its reply and any pronunciation examples."""
+    start = perf_counter()
+    try:
+        reply = get_graph().invoke({"messages": messages})["messages"][-1]
+    except Exception as exc:
+        raise chat_http_error(exc) from exc
+
+    elapsed_ms = round((perf_counter() - start) * 1000.0, 2)
+    reply_text = reply.text.strip()
+    event_logger.log_agent_call(
+        AgentCallEvent(
+            session_id=session_id,
+            model=model_name,
+            input_messages=logged_messages,
+            reply=reply_text,
+            cot=extract_reasoning_text(reply),
+            duration_ms=elapsed_ms,
         )
-        raise HTTPException(
-            status_code=502,
-            detail={
-                "message": f"OpenRouter returned status {exc.status_code}.",
-                "tip": tip,
-            },
-        ) from exc
-    raise HTTPException(
-        status_code=502,
-        detail={
-            "message": f"Failed to reach OpenRouter: {exc}",
-            "tip": "Check your internet connection and OpenRouter status, then try again.",
-        },
-    ) from exc
+    )
+    reply_text, examples = split_examples(reply_text)
+    return reply_text, examples or None

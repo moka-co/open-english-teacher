@@ -1,14 +1,7 @@
 /** Compute root-mean-square amplitude of normalized PCM samples in [-1, 1]. */
 export function computeRms(samples: Float32Array): number {
-  if (samples.length === 0) {
-    return 0;
-  }
-  let sumSquares = 0;
-  for (let i = 0; i < samples.length; i += 1) {
-    const sample = samples[i];
-    sumSquares += sample * sample;
-  }
-  return Math.sqrt(sumSquares / samples.length);
+  const sumSquares = samples.reduce((sum, sample) => sum + sample * sample, 0);
+  return Math.sqrt(sumSquares / (samples.length || 1));
 }
 
 /** Trim leading and trailing silence from PCM samples while preserving padding. */
@@ -18,27 +11,17 @@ export function trimPcmSilence(
   threshold = 0.015,
   paddingMs = 120,
 ): Float32Array {
-  if (samples.length === 0) {
+  const isActive = (sample: number) => Math.abs(sample) >= threshold;
+  const firstActive = samples.findIndex(isActive);
+  if (firstActive === -1) {
     return new Float32Array(0);
   }
-
-  let firstActive = -1;
-  let lastActive = -1;
-
-  for (let i = 0; i < samples.length; i += 1) {
-    if (Math.abs(samples[i]) >= threshold) {
-      if (firstActive === -1) {
-        firstActive = i;
-      }
-      lastActive = i;
-    }
+  let lastActive = samples.length - 1;
+  while (!isActive(samples[lastActive])) {
+    lastActive -= 1;
   }
 
-  if (firstActive === -1 || lastActive === -1) {
-    return new Float32Array(0);
-  }
-
-  const paddingSamples = Math.max(0, Math.round((sampleRate * paddingMs) / 1000));
+  const paddingSamples = Math.round((sampleRate * paddingMs) / 1000);
   const start = Math.max(0, firstActive - paddingSamples);
   const end = Math.min(samples.length, lastActive + paddingSamples + 1);
   return samples.slice(start, end);
@@ -55,9 +38,7 @@ export function encodeMonoWav(
   samples: Float32Array,
   sampleRate: number,
 ): ArrayBuffer {
-  const numChannels = 1;
-  const bitsPerSample = 16;
-  const bytesPerSample = bitsPerSample / 8;
+  const bytesPerSample = 2;
   const dataByteLength = samples.length * bytesPerSample;
   const buffer = new ArrayBuffer(44 + dataByteLength);
   const view = new DataView(buffer);
@@ -68,22 +49,19 @@ export function encodeMonoWav(
   writeAscii(view, 12, "fmt ");
   view.setUint32(16, 16, true); // PCM chunk size
   view.setUint16(20, 1, true); // PCM format
-  view.setUint16(22, numChannels, true);
+  view.setUint16(22, 1, true); // mono
   view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * numChannels * bytesPerSample, true);
-  view.setUint16(32, numChannels * bytesPerSample, true);
-  view.setUint16(34, bitsPerSample, true);
+  view.setUint32(28, sampleRate * bytesPerSample, true);
+  view.setUint16(32, bytesPerSample, true);
+  view.setUint16(34, bytesPerSample * 8, true);
   writeAscii(view, 36, "data");
   view.setUint32(40, dataByteLength, true);
 
-  let offset = 44;
-  for (let i = 0; i < samples.length; i += 1) {
-    const clamped = Math.max(-1, Math.min(1, samples[i]));
+  samples.forEach((sample, i) => {
+    const clamped = Math.max(-1, Math.min(1, sample));
     const int16 = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
-    view.setInt16(offset, Math.round(int16), true);
-    offset += 2;
-  }
-
+    view.setInt16(44 + i * bytesPerSample, Math.round(int16), true);
+  });
   return buffer;
 }
 
@@ -93,8 +71,7 @@ export function arrayBufferToBase64(buffer: ArrayBuffer): string {
   let binary = "";
   const chunkSize = 0x8000;
   for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode(...chunk);
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
   }
   return btoa(binary);
 }

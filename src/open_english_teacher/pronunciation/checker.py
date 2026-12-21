@@ -11,10 +11,7 @@ from open_english_teacher.pronunciation.recognizer import (
     PhonemeRecognizer,
     Wav2Vec2PhonemeRecognizer,
 )
-from open_english_teacher.pronunciation.scoring import (
-    DEFAULT_WRONG_WORD_THRESHOLD,
-    score_sentence,
-)
+from open_english_teacher.pronunciation.scoring import DEFAULT_WRONG_WORD_THRESHOLD, score_sentence
 
 logger = logging.getLogger(__name__)
 
@@ -44,12 +41,7 @@ class PronunciationChecker:
                 self._dictionary = self._load_dictionary()
             heard = self.recognizer.recognise(wav_bytes)
             sentence = self.transcriber.transcribe(wav_bytes, tutor_message=tutor_message)
-            words = score_sentence(
-                sentence,
-                heard,
-                self._dictionary,
-                threshold=self.threshold,
-            )
+            words = score_sentence(sentence, heard, self._dictionary, threshold=self.threshold)
         except Exception as exc:
             logger.warning("Pronunciation check unavailable: %s", exc)
             return PronunciationReport(status="unavailable")

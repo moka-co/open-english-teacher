@@ -1,44 +1,28 @@
 """Minimal LangGraph tutor agent scaffold."""
 
-from pathlib import Path
-from typing import Annotated, TypedDict
-
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AnyMessage, SystemMessage
-from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
+from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from open_english_teacher.llm import create_openrouter_chat_model
 from open_english_teacher.prompts import load_prompt
 
 
-class TutorAgentState(TypedDict):
-    """Conversation state for the tutor LangGraph."""
-
-    messages: Annotated[list[AnyMessage], add_messages]
-
-
 def build_tutor_graph(
-    *,
-    model: BaseChatModel | None = None,
-    level: str = "B2 First",
-    prompts_dir: Path | None = None,
+    *, model: BaseChatModel | None = None, level: str = "B2 First"
 ) -> CompiledStateGraph:
     """Build and compile the minimal tutor LangGraph."""
     chat_model = model if model is not None else create_openrouter_chat_model()
-    system_prompt = load_prompt("tutor_system", prompts_dir=prompts_dir, level=level)
+    system_prompt = load_prompt("tutor_system", level=level)
 
-    def tutor_node(state: TutorAgentState) -> dict[str, list[AnyMessage]]:
+    def tutor_node(state: MessagesState) -> dict[str, list[AnyMessage]]:
         messages = state["messages"]
         if not messages or not isinstance(messages[0], SystemMessage):
-            prompt_messages: list[AnyMessage] = [SystemMessage(content=system_prompt), *messages]
-        else:
-            prompt_messages = messages
-        response = chat_model.invoke(prompt_messages)
-        return {"messages": [response]}
+            messages = [SystemMessage(content=system_prompt), *messages]
+        return {"messages": [chat_model.invoke(messages)]}
 
-    workflow = StateGraph(TutorAgentState)
+    workflow = StateGraph(MessagesState)
     workflow.add_node("tutor", tutor_node)
     workflow.add_edge(START, "tutor")
     workflow.add_edge("tutor", END)

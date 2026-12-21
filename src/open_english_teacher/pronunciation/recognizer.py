@@ -22,7 +22,6 @@ BLANK_ID = 0
 class PhonemeRecognizer(Protocol):
     def recognise(self, wav_bytes: bytes) -> list[str]:
         """Return the phoneme symbols heard in a 16-bit PCM WAV recording."""
-        ...
 
 
 def resample(samples: list[float], source_rate: int, target_rate: int) -> list[float]:
@@ -52,10 +51,9 @@ def read_wav(wav_bytes: bytes) -> list[float]:
 
 def decode_ctc(ids: list[int], tokens: dict[int, str]) -> list[str]:
     """Greedy CTC decoding: merge repeated frames, then drop blanks and special tokens."""
-    merged = [token_id for token_id, _ in groupby(ids)]
     return [
         tokens[token_id]
-        for token_id in merged
+        for token_id, _ in groupby(ids)
         if token_id != BLANK_ID and not tokens[token_id].startswith("<")
     ]
 
@@ -63,8 +61,7 @@ def decode_ctc(ids: list[int], tokens: dict[int, str]) -> list[str]:
 class Wav2Vec2PhonemeRecognizer:
     """The Hugging Face phoneme model, loaded once on first use."""
 
-    def __init__(self, model_name: str = MODEL_NAME) -> None:
-        self.model_name = model_name
+    def __init__(self) -> None:
         self._loaded: tuple[Any, Any, dict[int, str]] | None = None
         self._lock = threading.Lock()
 
@@ -74,13 +71,11 @@ class Wav2Vec2PhonemeRecognizer:
                 from huggingface_hub import hf_hub_download
                 from transformers import AutoFeatureExtractor, Wav2Vec2ForCTC
 
-                extractor = AutoFeatureExtractor.from_pretrained(
-                    self.model_name, local_files_only=True
-                )
-                model = Wav2Vec2ForCTC.from_pretrained(self.model_name, local_files_only=True)
+                extractor = AutoFeatureExtractor.from_pretrained(MODEL_NAME, local_files_only=True)
+                model = Wav2Vec2ForCTC.from_pretrained(MODEL_NAME, local_files_only=True)
                 model.eval()
                 # The vocabulary is read directly: the tokenizer would need eSpeak installed.
-                vocab_path = hf_hub_download(self.model_name, "vocab.json", local_files_only=True)
+                vocab_path = hf_hub_download(MODEL_NAME, "vocab.json", local_files_only=True)
                 vocab = json.loads(Path(vocab_path).read_text(encoding="utf-8"))
                 tokens = {token_id: token for token, token_id in vocab.items()}
                 self._loaded = (extractor, model, tokens)

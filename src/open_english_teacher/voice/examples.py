@@ -13,47 +13,27 @@ _EXAMPLES_LINE = re.compile(r"^\s*(?:\*\*)?Examples(?:\*\*)?:(?:\*\*)?\s*(.*)$")
 
 def split_examples(reply: str) -> tuple[str, list[str]]:
     """Strip a trailing `Examples: [...]` JSON line from a tutor reply and sanitize its items."""
-    stripped = reply.rstrip()
-    if not stripped:
-        return reply, []
-
-    head, _, last_line = stripped.rpartition("\n")
+    head, _, last_line = reply.rstrip().rpartition("\n")
     candidate_line = last_line.strip()
     if len(candidate_line) >= 2 and candidate_line.startswith("`") and candidate_line.endswith("`"):
         candidate_line = candidate_line[1:-1].strip()
     match = _EXAMPLES_LINE.match(candidate_line)
-    if not match:
-        return reply, []
-
     cleaned_reply = head.rstrip()
-    if not cleaned_reply:
+    if not match or not cleaned_reply:
         return reply, []
 
-    raw_payload = match.group(1).strip()
     try:
-        parsed = json.loads(raw_payload)
+        parsed = json.loads(match.group(1))
     except ValueError:
         return cleaned_reply, []
-
     if not isinstance(parsed, list):
         return cleaned_reply, []
 
-    examples: list[str] = []
-    seen: set[str] = set()
+    examples: dict[str, str] = {}
     for item in parsed:
-        if not isinstance(item, str):
+        cleaned = " ".join(item.split()) if isinstance(item, str) else ""
+        if len(cleaned) > MAX_PRONUNCIATION_TEXT_LENGTH or "/" in cleaned:
             continue
-        cleaned = " ".join(item.strip().split())
-        if not cleaned or len(cleaned) > MAX_PRONUNCIATION_TEXT_LENGTH:
-            continue
-        if "/" in cleaned or not any(ch.isalpha() for ch in cleaned):
-            continue
-        key = cleaned.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-        examples.append(cleaned)
-        if len(examples) >= MAX_PRONUNCIATION_EXAMPLES:
-            break
-
-    return cleaned_reply, examples
+        if any(ch.isalpha() for ch in cleaned):
+            examples.setdefault(cleaned.lower(), cleaned)
+    return cleaned_reply, list(examples.values())[:MAX_PRONUNCIATION_EXAMPLES]

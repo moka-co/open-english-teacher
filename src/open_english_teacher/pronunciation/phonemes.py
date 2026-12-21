@@ -61,19 +61,17 @@ def _clean(symbol: str) -> str:
 
 def from_dictionary(symbols: list[str]) -> list[str]:
     """Convert Britfone symbols to the comparison notation."""
-    result: list[str] = []
-    for symbol in symbols:
-        cleaned = _clean(symbol)
-        result.extend(DICTIONARY_SYMBOLS.get(cleaned) or SYMBOLS.get(cleaned, (cleaned,)))
-    return [phoneme for phoneme in result if phoneme]
+    return [
+        phoneme
+        for symbol in symbols
+        for phoneme in DICTIONARY_SYMBOLS.get(_clean(symbol)) or from_model(symbol)
+    ]
 
 
 def from_model(symbol: str) -> tuple[str, ...]:
     """Convert one model symbol to zero or more phonemes in the comparison notation."""
     cleaned = _clean(symbol)
-    if not cleaned:
-        return ()
-    return SYMBOLS.get(cleaned, (cleaned,))
+    return SYMBOLS.get(cleaned, (cleaned,) if cleaned else ())
 
 
 def matches(expected: str, heard: str) -> bool:

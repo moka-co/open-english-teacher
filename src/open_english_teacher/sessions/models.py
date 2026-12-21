@@ -41,12 +41,7 @@ class SessionMessageItem(BaseModel):
     def _omit_missing_optional_fields(
         self, handler: SerializerFunctionWrapHandler
     ) -> dict[str, object]:
-        data = handler(self)
-        if self.audio_path is None:
-            data.pop("audio_path", None)
-        if self.examples is None:
-            data.pop("examples", None)
-        return data
+        return {key: value for key, value in handler(self).items() if value is not None}
 
 
 class ActiveSessionPayload(BaseModel):

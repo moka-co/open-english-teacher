@@ -16,7 +16,6 @@ WHISPER_MODEL = "small"
 class SpokenTranscriber(Protocol):
     def transcribe(self, wav_bytes: bytes) -> str:
         """Return what was said, or "" if there is no speech."""
-        ...
 
 
 def _load_whisper() -> Any:

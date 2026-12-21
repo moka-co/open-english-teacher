@@ -1,24 +1,19 @@
-import { type ChatMessage, postTutorEndpoint } from "./chat";
+import { type ChatMessage, type ChatResponse, postTutorEndpoint } from "./chat";
 
-export interface VoiceChatResponse {
-  reply: string;
+interface VoiceChatResponse extends ChatResponse {
   transcript?: string | null;
   audio_path: string;
-  model: string;
-  examples?: string[];
 }
 
-export async function sendVoiceChat(
+export function sendVoiceChat(
   audioBase64: string,
   messages: ChatMessage[],
-  sessionId?: number | null,
-): Promise<VoiceChatResponse> {
+  sessionId: number | null,
+) {
   return postTutorEndpoint<VoiceChatResponse>("/api/voice/chat", {
     audio_base64: audioBase64,
     messages,
-    ...(sessionId !== undefined && sessionId !== null
-      ? { session_id: sessionId }
-      : {}),
+    session_id: sessionId ?? undefined,
   });
 }
 

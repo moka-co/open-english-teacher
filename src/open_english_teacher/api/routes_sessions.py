@@ -1,81 +1,60 @@
 """Conversation session history, /clear, and chat deletion endpoints."""
 
-from fastapi import APIRouter, HTTPException
+from typing import Any
 
+from fastapi import APIRouter
+
+from open_english_teacher.api.errors import http_error
 from open_english_teacher.logging import EventLogger, UserActionEvent
 from open_english_teacher.sessions import ActiveSessionPayload, SessionRecord, SessionStore
 
 
-def _build_payload(store: SessionStore, active: SessionRecord) -> ActiveSessionPayload:
-    return ActiveSessionPayload(
-        session=store.to_summary(active),
-        messages=store.get_messages(active.id),
-        sessions=store.list_sessions(),
-    )
-
-
-def create_sessions_router(
-    *,
-    session_store: SessionStore,
-    event_logger: EventLogger,
-) -> APIRouter:
+def create_sessions_router(*, session_store: SessionStore, event_logger: EventLogger) -> APIRouter:
     """Create the router for session history, /clear, and deletion."""
     router = APIRouter()
 
-    @router.get("/api/sessions/current", response_model=ActiveSessionPayload)
+    def build_payload(active: SessionRecord) -> ActiveSessionPayload:
+        return ActiveSessionPayload(
+            session=session_store.to_summary(active),
+            messages=session_store.get_messages(active.id),
+            sessions=session_store.list_sessions(),
+        )
+
+    def log_and_build(action: str, active: SessionRecord, **metadata: Any) -> ActiveSessionPayload:
+        event_logger.log_user_action(
+            UserActionEvent(action=action, session_id=active.id, metadata=metadata)
+        )
+        return build_payload(active)
+
+    @router.get("/api/sessions/current")
     def get_current_session() -> ActiveSessionPayload:
         """Return the active (resumed) session, its messages, and sidebar history."""
-        active = session_store.get_or_create_active_session()
-        return _build_payload(session_store, active)
+        return build_payload(session_store.get_or_create_active_session())
 
-    @router.post("/api/sessions/{session_id}/activate", response_model=ActiveSessionPayload)
+    @router.post("/api/sessions/{session_id}/activate")
     def activate_session(session_id: int) -> ActiveSessionPayload:
         """Switch to a previous conversation from history."""
         try:
             active = session_store.activate_session(session_id)
         except KeyError as exc:
-            raise HTTPException(
-                status_code=404,
-                detail={
-                    "message": f"Conversation {session_id} was not found.",
-                    "tip": "Refresh the page to reload your conversation history.",
-                },
-            ) from exc
+            tip = "Refresh the page to reload your conversation history."
+            raise http_error(404, f"Conversation {session_id} was not found.", tip) from exc
+        return log_and_build("session_activated", active)
 
-        event_logger.log_user_action(
-            UserActionEvent(action="session_activated", session_id=active.id)
-        )
-        return _build_payload(session_store, active)
-
-    @router.post("/api/sessions/clear", response_model=ActiveSessionPayload)
+    @router.post("/api/sessions/clear")
     def clear_session() -> ActiveSessionPayload:
         """Archive the active conversation into history and start a new empty chat."""
-        active = session_store.clear_active_session()
-        event_logger.log_user_action(
-            UserActionEvent(action="session_cleared", session_id=active.id)
-        )
-        return _build_payload(session_store, active)
+        return log_and_build("session_cleared", session_store.clear_active_session())
 
-    @router.delete("/api/sessions/{session_id}", response_model=ActiveSessionPayload)
+    @router.delete("/api/sessions/{session_id}")
     def delete_session(session_id: int) -> ActiveSessionPayload:
         """Delete a single conversation from history and disk."""
         active = session_store.delete_session(session_id)
-        event_logger.log_user_action(
-            UserActionEvent(
-                action="session_deleted",
-                session_id=active.id,
-                metadata={"deleted_session_id": session_id},
-            )
-        )
-        return _build_payload(session_store, active)
+        return log_and_build("session_deleted", active, deleted_session_id=session_id)
 
-    @router.delete("/api/sessions", response_model=ActiveSessionPayload)
+    @router.delete("/api/sessions")
     def delete_all_sessions() -> ActiveSessionPayload:
         """Delete all saved conversations and open one fresh empty session."""
-        active = session_store.delete_all_sessions()
-        event_logger.log_user_action(
-            UserActionEvent(action="all_sessions_deleted", session_id=active.id)
-        )
-        return _build_payload(session_store, active)
+        return log_and_build("all_sessions_deleted", session_store.delete_all_sessions())
 
     return router

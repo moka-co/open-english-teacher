@@ -1,10 +1,6 @@
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-interface MarkdownMessageProps {
-  content: string;
-}
-
 const markdownComponents: Components = {
   p: ({ children }) => <p className="mb-3 leading-relaxed last:mb-0">{children}</p>,
   strong: ({ children }) => (
@@ -32,17 +28,14 @@ const markdownComponents: Components = {
       {children}
     </blockquote>
   ),
-  code: ({ className, children }) => {
-    const isBlock = Boolean(className);
-    if (isBlock) {
-      return <code className="font-mono text-xs text-slate-100">{children}</code>;
-    }
-    return (
-      <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-800">
-        {children}
-      </code>
-    );
-  },
+  // Only fenced blocks with a language carry a className.
+  code: ({ className, children }) => (
+    <code
+      className={`font-mono text-xs ${className ? "text-slate-100" : "rounded bg-slate-100 px-1.5 py-0.5 text-slate-800"}`}
+    >
+      {children}
+    </code>
+  ),
   pre: ({ children }) => (
     <pre className="mb-3 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100 last:mb-0">
       {children}
@@ -60,7 +53,7 @@ const markdownComponents: Components = {
   ),
 };
 
-export function MarkdownMessage({ content }: MarkdownMessageProps) {
+export function MarkdownMessage({ content }: { content: string }) {
   return (
     <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
       {content}

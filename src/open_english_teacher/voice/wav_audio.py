@@ -21,52 +21,31 @@ def trim_wav_silence(
 
     try:
         with wave.open(io.BytesIO(wav_bytes), "rb") as wf:
-            channels = wf.getnchannels()
-            sampwidth = wf.getsampwidth()
-            sample_rate = wf.getframerate()
-            nframes = wf.getnframes()
-            comptype = wf.getcomptype()
-            raw_frames = wf.readframes(nframes)
+            params = wf.getparams()
+            raw_frames = wf.readframes(params.nframes)
     except (wave.Error, EOFError, struct.error) as exc:
         raise InvalidAudioError(f"Malformed WAV audio: {exc}") from exc
 
-    if comptype != "NONE":
-        raise InvalidAudioError(f"Unsupported WAV compression: {comptype}.")
-    if sampwidth != 2:
+    channels, nframes = params.nchannels, params.nframes
+    if params.sampwidth != 2:
         raise InvalidAudioError("Only 16-bit PCM WAV audio is supported.")
-    if channels < 1 or sample_rate < 1 or nframes < 1:
+    if params.framerate < 1 or nframes < 1:
         raise InvalidAudioError("WAV audio contains no playable frames.")
-
-    expected_bytes = nframes * channels * sampwidth
-    if len(raw_frames) < expected_bytes:
+    if len(raw_frames) < nframes * channels * 2:
         raise InvalidAudioError("WAV audio frames are truncated.")
 
-    samples = struct.unpack(f"<{nframes * channels}h", raw_frames[:expected_bytes])
-
-    first_active: int | None = None
-    last_active: int | None = None
-    for frame_idx in range(nframes):
-        offset = frame_idx * channels
-        peak = max(abs(samples[offset + ch]) for ch in range(channels))
-        if peak >= amplitude_threshold:
-            if first_active is None:
-                first_active = frame_idx
-            last_active = frame_idx
-
-    if first_active is None or last_active is None:
+    samples = struct.unpack(f"<{nframes * channels}h", raw_frames)
+    active = [i // channels for i, value in enumerate(samples) if abs(value) >= amplitude_threshold]
+    if not active:
         raise InvalidAudioError("Audio recording is silent or below the volume threshold.")
 
-    padding_frames = max(0, int(sample_rate * padding_ms / 1000))
-    start_frame = max(0, first_active - padding_frames)
-    end_frame = min(nframes - 1, last_active + padding_frames)
-
-    trimmed_samples = samples[start_frame * channels : (end_frame + 1) * channels]
-    trimmed_raw = struct.pack(f"<{len(trimmed_samples)}h", *trimmed_samples)
+    padding_frames = max(0, int(params.framerate * padding_ms / 1000))
+    start_frame = max(0, active[0] - padding_frames)
+    end_frame = active[-1] + padding_frames + 1
+    frame_size = channels * 2
 
     out_buf = io.BytesIO()
     with wave.open(out_buf, "wb") as out_wf:
-        out_wf.setnchannels(channels)
-        out_wf.setsampwidth(2)
-        out_wf.setframerate(sample_rate)
-        out_wf.writeframes(trimmed_raw)
+        out_wf.setparams(params)
+        out_wf.writeframes(raw_frames[start_frame * frame_size : end_frame * frame_size])
     return out_buf.getvalue()

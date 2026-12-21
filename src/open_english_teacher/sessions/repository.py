@@ -26,9 +26,8 @@ class SessionStore:
     """Manages SQLite `sessions` rows and `data/sessions/session_<id>.jsonl` transcripts."""
 
     def __init__(self, data_dir: Path | str = Path("data")) -> None:
-        self.data_dir = Path(data_dir)
-        self.db_path = self.data_dir / "app.db"
-        self.sessions_dir = self.data_dir / "sessions"
+        self.db_path = Path(data_dir) / "app.db"
+        self.sessions_dir = Path(data_dir) / "sessions"
         init_db(self.db_path)
         self.sessions_dir.mkdir(parents=True, exist_ok=True)
         self._ensure_default_user()
@@ -48,39 +47,15 @@ class SessionStore:
                     ("", "unspecified", utc_now_iso()),
                 )
 
-    def _default_user_id(self, conn: sqlite3.Connection) -> int:
-        row = conn.execute("SELECT id FROM users ORDER BY id ASC LIMIT 1").fetchone()
-        return int(row["id"])
-
     def _session_file(self, session_id: int) -> Path:
         return self.sessions_dir / f"session_{session_id}.jsonl"
-
-    @staticmethod
-    def _row_to_record(row: sqlite3.Row) -> SessionRecord:
-        return SessionRecord(
-            id=int(row["id"]),
-            user_id=int(row["user_id"]),
-            focus=str(row["focus"]),
-            started_at=str(row["started_at"]),
-            ended_at=str(row["ended_at"]) if row["ended_at"] is not None else None,
-            new_words_learned=int(row["new_words_learned"]),
-            words_corrected=int(row["words_corrected"]),
-            minutes_active=(
-                float(row["minutes_active"]) if row["minutes_active"] is not None else None
-            ),
-        )
 
     def _read_session_events(self, session_id: int) -> list[dict[str, object]]:
         path = self._session_file(session_id)
         if not path.is_file():
             return []
-        events: list[dict[str, object]] = []
-        for raw_line in path.read_text(encoding="utf-8").splitlines():
-            line = raw_line.strip()
-            if not line:
-                continue
-            events.append(json.loads(line))
-        return events
+        lines = path.read_text(encoding="utf-8").splitlines()
+        return [json.loads(line.strip()) for line in lines if line.strip()]
 
     def _compute_session_minutes(self, session_id: int) -> float:
         timestamps = [
@@ -94,32 +69,24 @@ class SessionStore:
         self, conn: sqlite3.Connection, *, exclude_id: int | None = None
     ) -> None:
         now = utc_now_iso()
-        if exclude_id is None:
-            open_rows = conn.execute("SELECT id FROM sessions WHERE ended_at IS NULL").fetchall()
-        else:
-            open_rows = conn.execute(
-                "SELECT id FROM sessions WHERE ended_at IS NULL AND id != ?",
-                (exclude_id,),
-            ).fetchall()
-
+        # `IS NOT` also matches every id when there is nothing to exclude (NULL).
+        open_rows = conn.execute(
+            "SELECT id FROM sessions WHERE ended_at IS NULL AND id IS NOT ?", (exclude_id,)
+        ).fetchall()
         for row in open_rows:
-            sid = int(row["id"])
-            minutes = self._compute_session_minutes(sid)
             conn.execute(
                 "UPDATE sessions SET ended_at = ?, minutes_active = ? WHERE id = ?",
-                (now, minutes, sid),
+                (now, self._compute_session_minutes(row["id"]), row["id"]),
             )
 
     def _create_open_session(self, conn: sqlite3.Connection) -> SessionRecord:
-        user_id = self._default_user_id(conn)
-        started_at = utc_now_iso()
+        user = conn.execute("SELECT id FROM users ORDER BY id ASC LIMIT 1").fetchone()
         cursor = conn.execute(
             "INSERT INTO sessions (user_id, focus, started_at, ended_at) VALUES (?, ?, ?, NULL)",
-            (user_id, "pronunciation", started_at),
+            (user["id"], "pronunciation", utc_now_iso()),
         )
-        session_id = int(cursor.lastrowid)
-        row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
-        return self._row_to_record(row)
+        row = conn.execute("SELECT * FROM sessions WHERE id = ?", (cursor.lastrowid,)).fetchone()
+        return SessionRecord(**row)
 
     def get_or_create_active_session(self) -> SessionRecord:
         """Return the latest open session, or create a new one if none is open."""
@@ -128,7 +95,7 @@ class SessionStore:
                 "SELECT * FROM sessions WHERE ended_at IS NULL ORDER BY id DESC LIMIT 1"
             ).fetchone()
             if row is not None:
-                return self._row_to_record(row)
+                return SessionRecord(**row)
             return self._create_open_session(conn)
 
     def append_message(
@@ -161,43 +128,41 @@ class SessionStore:
         """Return all persisted chat messages for a session in order."""
         messages: list[SessionMessageItem] = []
         for event in self._read_session_events(session_id):
-            if event.get("event_type") == "chat-message":
-                role = event.get("role")
-                content = event.get("content")
-                if role in ("user", "assistant") and isinstance(content, str):
-                    raw_examples = event.get("examples")
-                    examples = (
-                        [item for item in raw_examples if isinstance(item, str)]
-                        if isinstance(raw_examples, list) and raw_examples
-                        else None
-                    )
-                    messages.append(
-                        SessionMessageItem(
-                            role=role,
-                            content=content,
-                            audio_path=event.get("audio_path"),
-                            examples=examples,
-                        )
-                    )
+            role, content = event.get("role"), event.get("content")
+            if (
+                event.get("event_type") != "chat-message"
+                or role not in ("user", "assistant")
+                or not isinstance(content, str)
+            ):
+                continue
+            examples = event.get("examples")
+            if isinstance(examples, list) and examples:
+                examples = [item for item in examples if isinstance(item, str)]
+            else:
+                examples = None
+            messages.append(
+                SessionMessageItem(
+                    role=role,
+                    content=content,
+                    audio_path=event.get("audio_path"),
+                    examples=examples,
+                )
+            )
         return messages
 
     def to_summary(self, record: SessionRecord) -> SessionSummaryItem:
         """Build a sidebar summary item for a session record."""
-        messages = self.get_messages(record.id)
         return SessionSummaryItem(
-            id=record.id,
+            **record.model_dump(),
             title=default_title(record.started_at),
-            started_at=record.started_at,
-            ended_at=record.ended_at,
-            minutes_active=record.minutes_active,
-            message_count=len(messages),
+            message_count=len(self.get_messages(record.id)),
         )
 
     def list_sessions(self) -> list[SessionSummaryItem]:
         """Return all sessions ordered newest first."""
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM sessions ORDER BY id DESC").fetchall()
-        return [self.to_summary(self._row_to_record(row)) for row in rows]
+        return [self.to_summary(SessionRecord(**row)) for row in rows]
 
     def activate_session(self, session_id: int) -> SessionRecord:
         """Set a previous session as active (open) and close other open sessions."""
@@ -208,7 +173,7 @@ class SessionStore:
             self._close_open_sessions(conn, exclude_id=session_id)
             conn.execute("UPDATE sessions SET ended_at = NULL WHERE id = ?", (session_id,))
             updated = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
-            return self._row_to_record(updated)
+            return SessionRecord(**updated)
 
     def clear_active_session(self) -> SessionRecord:
         """Close the active session(s) into history and create a fresh empty session."""
@@ -218,9 +183,7 @@ class SessionStore:
 
     def delete_session(self, session_id: int) -> SessionRecord:
         """Delete a single session's transcript file and SQLite row, returning an active session."""
-        path = self._session_file(session_id)
-        if path.is_file():
-            path.unlink()
+        self._session_file(session_id).unlink(missing_ok=True)
         with self._connect() as conn:
             conn.execute("DELETE FROM sentences WHERE session_id = ?", (session_id,))
             conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))

@@ -12,7 +12,6 @@ from open_english_teacher.voice.messages import build_audio_human_message
 class Transcriber(Protocol):
     def transcribe(self, wav_bytes: bytes, *, tutor_message: str | None) -> str:
         """Return the English words the student meant to say, or "" if there are none."""
-        ...
 
 
 class LLMTranscriber:

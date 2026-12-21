@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 
 import {
   ChatApiError,
+  type ChatErrorState,
   type ChatMessage,
+  type ChatResponse,
   sendChatMessages,
 } from "./api/chat";
 import { logUserAction } from "./api/events";
@@ -18,7 +20,7 @@ import {
 } from "./api/sessions";
 import { useVoiceRecorder } from "./audio/useVoiceRecorder";
 import { ChatComposer } from "./components/ChatComposer";
-import { type ChatErrorState, ChatThread } from "./components/ChatThread";
+import { ChatThread } from "./components/ChatThread";
 import { Sidebar, type SidebarSection } from "./components/Sidebar";
 
 const PLACEHOLDER_SECTIONS: Record<
@@ -37,6 +39,14 @@ const PLACEHOLDER_SECTIONS: Record<
   },
 };
 
+function tutorMessage({ reply, examples }: ChatResponse): ChatMessage {
+  return {
+    role: "assistant",
+    content: reply,
+    examples: examples?.length ? examples : undefined,
+  };
+}
+
 export default function App() {
   const [activeSection, setActiveSection] = useState<SidebarSection>("home");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -46,8 +56,6 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<ChatErrorState | null>(null);
   const [activeModel, setActiveModel] = useState<string | null>(null);
-
-  const canSend = input.trim().length > 0 && !isLoading;
 
   function applySessionPayload(payload: ActiveSessionPayload) {
     if (!payload?.session || !Array.isArray(payload.messages)) {
@@ -75,14 +83,14 @@ export default function App() {
   }, []);
 
   function applyApiError(err: unknown) {
-    if (err instanceof ChatApiError) {
-      setError({ message: err.message, tip: err.tip });
-    } else {
-      setError({
-        message: "Something went wrong while contacting the tutor.",
-        tip: "Please try again or check the backend server.",
-      });
-    }
+    setError(
+      err instanceof ChatApiError
+        ? err
+        : {
+            message: "Something went wrong while contacting the tutor.",
+            tip: "Please try again or check the backend server.",
+          },
+    );
   }
 
   function refreshSessionList() {
@@ -99,12 +107,11 @@ export default function App() {
   }
 
   async function handleVoiceRecorded(wavBase64: string) {
-    const priorMessages = messages;
     const spoken = (transcript: string | null): ChatMessage => ({
       role: "user",
       content: `🎤 ${transcript || "Voice message"}`,
     });
-    setMessages([...priorMessages, spoken(null)]);
+    setMessages([...messages, spoken(null)]);
     setError(null);
     setIsLoading(true);
 
@@ -115,32 +122,27 @@ export default function App() {
       .then((transcript) => {
         quickTranscript = transcript;
         if (transcript && !replied) {
-          setMessages([...priorMessages, spoken(transcript)]);
+          setMessages([...messages, spoken(transcript)]);
         }
       })
       .catch(() => {});
 
     try {
-      const data = await sendVoiceChat(wavBase64, priorMessages, activeSessionId);
-      replied = true;
+      const data = await sendVoiceChat(wavBase64, messages, activeSessionId);
       setActiveModel(data.model);
       setMessages([
-        ...priorMessages,
+        ...messages,
         {
           ...spoken(data.transcript || quickTranscript),
           audio_path: data.audio_path,
         },
-        {
-          role: "assistant",
-          content: data.reply,
-          ...(data.examples?.length ? { examples: data.examples } : {}),
-        },
+        tutorMessage(data),
       ]);
       refreshSessionList();
     } catch (err) {
-      replied = true;
       applyApiError(err);
     } finally {
+      replied = true;
       setIsLoading(false);
     }
   }
@@ -169,8 +171,8 @@ export default function App() {
     }
   }
 
-  async function submitMessage(rawText: string) {
-    const trimmed = rawText.trim();
+  async function submitMessage() {
+    const trimmed = input.trim();
     if (!trimmed || isLoading) {
       return;
     }
@@ -193,14 +195,7 @@ export default function App() {
     try {
       const data = await sendChatMessages(nextMessages, activeSessionId);
       setActiveModel(data.model);
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: data.reply,
-          ...(data.examples?.length ? { examples: data.examples } : {}),
-        },
-      ]);
+      setMessages((prev) => [...prev, tutorMessage(data)]);
       refreshSessionList();
     } catch (err) {
       applyApiError(err);
@@ -214,41 +209,13 @@ export default function App() {
     logUserAction("sidebar_section_selected", { section }, activeSessionId);
   }
 
-  async function handleSelectSession(sessionId: number) {
-    if (isLoading) {
-      return;
-    }
-    setError(null);
-    setActiveSection("home");
-    try {
-      const payload = await activateSession(sessionId);
-      applySessionPayload(payload);
-    } catch (err) {
-      applyApiError(err);
-    }
-  }
-
-  async function handleDeleteSession(sessionId: number) {
+  async function changeSession(request: () => Promise<ActiveSessionPayload>) {
     if (isLoading) {
       return;
     }
     setError(null);
     try {
-      const payload = await deleteSession(sessionId);
-      applySessionPayload(payload);
-    } catch (err) {
-      applyApiError(err);
-    }
-  }
-
-  async function handleDeleteAllSessions() {
-    if (isLoading) {
-      return;
-    }
-    setError(null);
-    try {
-      const payload = await deleteAllSessions();
-      applySessionPayload(payload);
+      applySessionPayload(await request());
     } catch (err) {
       applyApiError(err);
     }
@@ -262,9 +229,14 @@ export default function App() {
         activeSessionId={activeSessionId}
         onSelectSection={handleSelectSection}
         onNewSession={() => void handleClearSession("new_session_clicked")}
-        onSelectSession={(id) => void handleSelectSession(id)}
-        onDeleteSession={(id) => void handleDeleteSession(id)}
-        onDeleteAllSessions={() => void handleDeleteAllSessions()}
+        onSelectSession={(id) =>
+          void changeSession(() => {
+            setActiveSection("home");
+            return activateSession(id);
+          })
+        }
+        onDeleteSession={(id) => void changeSession(() => deleteSession(id))}
+        onDeleteAllSessions={() => void changeSession(deleteAllSessions)}
       />
 
       <main className="flex min-w-0 flex-1 flex-col">
@@ -305,11 +277,10 @@ export default function App() {
             />
             <ChatComposer
               value={input}
-              canSend={canSend}
               isLoading={isLoading}
               isRecording={isRecording}
               onChange={setInput}
-              onSubmit={() => void submitMessage(input)}
+              onSubmit={() => void submitMessage()}
               onToggleRecording={toggleRecording}
             />
           </div>

@@ -2,8 +2,6 @@
 
 from pathlib import Path
 
-from pydantic import BaseModel
-
 from open_english_teacher.logging.events import (
     AgentCallEvent,
     UserActionEvent,
@@ -16,29 +14,23 @@ class EventLogger:
 
     def __init__(self, data_dir: Path | str = Path("data")) -> None:
         self.data_dir = Path(data_dir)
-        self.logs_dir = self.data_dir / "logs"
-        self.sessions_dir = self.data_dir / "sessions"
-
-    def _append_line(self, path: Path, payload: BaseModel) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as handle:
-            handle.write(payload.model_dump_json() + "\n")
 
     def _write_event(
-        self, category_filename: str, event: BaseModel, session_id: int | None
+        self, category: str, event: UserActionEvent | AgentCallEvent | WordPerformanceEvent
     ) -> None:
-        self._append_line(self.logs_dir / category_filename, event)
-        if session_id is not None:
-            self._append_line(self.sessions_dir / f"session_{session_id}.jsonl", event)
+        paths = [self.data_dir / "logs" / f"{category}.jsonl"]
+        if event.session_id is not None:
+            paths.append(self.data_dir / "sessions" / f"session_{event.session_id}.jsonl")
+        for path in paths:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(event.model_dump_json() + "\n")
 
     def log_user_action(self, event: UserActionEvent) -> None:
-        """Persist a user-action event."""
-        self._write_event("user_actions.jsonl", event, event.session_id)
+        self._write_event("user_actions", event)
 
     def log_agent_call(self, event: AgentCallEvent) -> None:
-        """Persist an agent-call event."""
-        self._write_event("agent_calls.jsonl", event, event.session_id)
+        self._write_event("agent_calls", event)
 
     def log_word_performance(self, event: WordPerformanceEvent) -> None:
-        """Persist a word-performance event."""
-        self._write_event("word_performance.jsonl", event, event.session_id)
+        self._write_event("word_performance", event)

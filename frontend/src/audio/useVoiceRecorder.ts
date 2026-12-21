@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import type { ChatErrorState } from "../api/chat";
 import {
   arrayBufferToBase64,
   computeRms,
@@ -7,43 +8,27 @@ import {
   trimPcmSilence,
 } from "./wavEncoder";
 
-export interface VoiceRecorderError {
-  message: string;
-  tip?: string;
-}
-
-export interface UseVoiceRecorderOptions {
+interface UseVoiceRecorderOptions {
   onRecorded: (wavBase64: string) => void | Promise<void>;
-  onError?: (error: VoiceRecorderError) => void;
+  onError: (error: ChatErrorState) => void;
   silenceTimeoutMs?: number;
-  silenceThreshold?: number;
 }
 
-export interface UseVoiceRecorderResult {
-  isRecording: boolean;
-  startRecording: () => Promise<void>;
-  stopRecording: () => void;
-  toggleRecording: () => void;
-}
+const SILENCE_THRESHOLD = 0.015;
 
-const DEFAULT_SILENCE_TIMEOUT_MS = 30_000;
-const DEFAULT_SILENCE_THRESHOLD = 0.015;
-
-function mapMicrophoneError(err: unknown): VoiceRecorderError {
-  if (err instanceof DOMException || (err && typeof err === "object" && "name" in err)) {
-    const name = (err as { name: string }).name;
-    if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-      return {
-        message: "Microphone access was denied.",
-        tip: "Allow microphone permission in your browser settings and try again.",
-      };
-    }
-    if (name === "NotFoundError" || name === "DevicesNotFoundError") {
-      return {
-        message: "No microphone was found on this device.",
-        tip: "Connect or select a working microphone and try again.",
-      };
-    }
+function mapMicrophoneError(err: unknown): ChatErrorState {
+  const name = (err as { name?: string } | null | undefined)?.name;
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+    return {
+      message: "Microphone access was denied.",
+      tip: "Allow microphone permission in your browser settings and try again.",
+    };
+  }
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+    return {
+      message: "No microphone was found on this device.",
+      tip: "Connect or select a working microphone and try again.",
+    };
   }
   return {
     message: "Unable to start audio recording.",
@@ -65,101 +50,60 @@ function mergeChunks(chunks: Float32Array[]): Float32Array {
 export function useVoiceRecorder({
   onRecorded,
   onError,
-  silenceTimeoutMs = DEFAULT_SILENCE_TIMEOUT_MS,
-  silenceThreshold = DEFAULT_SILENCE_THRESHOLD,
-}: UseVoiceRecorderOptions): UseVoiceRecorderResult {
+  silenceTimeoutMs = 30_000,
+}: UseVoiceRecorderOptions) {
   const [isRecording, setIsRecording] = useState(false);
 
   const isRecordingRef = useRef(false);
-  const streamRef = useRef<MediaStream | null>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
-  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const releaseAudioRef = useRef<(() => void) | null>(null);
   const chunksRef = useRef<Float32Array[]>([]);
   const sampleRateRef = useRef(16000);
-  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const silenceTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const onRecordedRef = useRef(onRecorded);
-  const onErrorRef = useRef(onError);
-  onRecordedRef.current = onRecorded;
-  onErrorRef.current = onError;
-
-  const clearSilenceTimer = useCallback(() => {
-    if (silenceTimerRef.current !== null) {
-      clearTimeout(silenceTimerRef.current);
-      silenceTimerRef.current = null;
-    }
-  }, []);
+  // Audio and timer callbacks outlive the render that created them.
+  const callbacksRef = useRef({ onRecorded, onError });
+  callbacksRef.current = { onRecorded, onError };
 
   const teardownAudioGraph = useCallback(() => {
-    clearSilenceTimer();
+    clearTimeout(silenceTimerRef.current);
+    releaseAudioRef.current?.();
+    releaseAudioRef.current = null;
+  }, []);
 
-    if (processorRef.current) {
-      processorRef.current.onaudioprocess = null;
-      processorRef.current.disconnect();
-      processorRef.current = null;
-    }
-    if (sourceRef.current) {
-      sourceRef.current.disconnect();
-      sourceRef.current = null;
-    }
-    if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) {
-        track.stop();
-      }
-      streamRef.current = null;
-    }
-    if (audioContextRef.current) {
-      void audioContextRef.current.close();
-      audioContextRef.current = null;
-    }
-  }, [clearSilenceTimer]);
-
-  const stopRecording = useCallback(() => {
+  function stopRecording() {
     if (!isRecordingRef.current) {
       return;
     }
     isRecordingRef.current = false;
     setIsRecording(false);
-
-    const capturedChunks = chunksRef.current;
-    const sampleRate = sampleRateRef.current;
-    chunksRef.current = [];
     teardownAudioGraph();
 
-    const merged = mergeChunks(capturedChunks);
-    const trimmed = trimPcmSilence(merged, sampleRate, silenceThreshold);
+    const sampleRate = sampleRateRef.current;
+    const merged = mergeChunks(chunksRef.current);
+    chunksRef.current = [];
+    const trimmed = trimPcmSilence(merged, sampleRate, SILENCE_THRESHOLD);
     if (trimmed.length === 0) {
-      onErrorRef.current?.({
+      callbacksRef.current.onError({
         message: "No speech was detected in your recording.",
         tip: "Speak clearly into your microphone and try recording again.",
       });
       return;
     }
+    const wavBase64 = arrayBufferToBase64(encodeMonoWav(trimmed, sampleRate));
+    void callbacksRef.current.onRecorded(wavBase64);
+  }
 
-    const wavBuffer = encodeMonoWav(trimmed, sampleRate);
-    const wavBase64 = arrayBufferToBase64(wavBuffer);
-    void onRecordedRef.current(wavBase64);
-  }, [silenceThreshold, teardownAudioGraph]);
+  function resetSilenceTimer() {
+    clearTimeout(silenceTimerRef.current);
+    silenceTimerRef.current = setTimeout(stopRecording, silenceTimeoutMs);
+  }
 
-  const resetSilenceTimer = useCallback(() => {
-    clearSilenceTimer();
-    silenceTimerRef.current = setTimeout(() => {
-      stopRecording();
-    }, silenceTimeoutMs);
-  }, [clearSilenceTimer, silenceTimeoutMs, stopRecording]);
-
-  const startRecording = useCallback(async () => {
+  async function startRecording() {
     if (isRecordingRef.current) {
       return;
     }
-
-    if (
-      typeof navigator === "undefined" ||
-      !navigator.mediaDevices ||
-      typeof navigator.mediaDevices.getUserMedia !== "function"
-    ) {
-      onErrorRef.current?.({
+    if (typeof navigator.mediaDevices?.getUserMedia !== "function") {
+      callbacksRef.current.onError({
         message: "Audio recording is not supported in this browser.",
         tip: "Use a modern browser with microphone access enabled.",
       });
@@ -176,22 +120,22 @@ export function useVoiceRecorder({
       const source = audioContext.createMediaStreamSource(stream);
       const processor = audioContext.createScriptProcessor(4096, 1, 1);
 
-      streamRef.current = stream;
-      audioContextRef.current = audioContext;
-      sourceRef.current = source;
-      processorRef.current = processor;
-      chunksRef.current = [];
+      releaseAudioRef.current = () => {
+        processor.onaudioprocess = null;
+        processor.disconnect();
+        source.disconnect();
+        stream.getTracks().forEach((track) => track.stop());
+        void audioContext.close();
+      };
       sampleRateRef.current = audioContext.sampleRate || 16000;
 
       processor.onaudioprocess = (event: AudioProcessingEvent) => {
         if (!isRecordingRef.current) {
           return;
         }
-        const channelData = event.inputBuffer.getChannelData(0);
-        const copy = new Float32Array(channelData);
+        const copy = new Float32Array(event.inputBuffer.getChannelData(0));
         chunksRef.current.push(copy);
-
-        if (computeRms(copy) >= silenceThreshold) {
+        if (computeRms(copy) >= SILENCE_THRESHOLD) {
           resetSilenceTimer();
         }
       };
@@ -204,17 +148,17 @@ export function useVoiceRecorder({
       resetSilenceTimer();
     } catch (err) {
       teardownAudioGraph();
-      onErrorRef.current?.(mapMicrophoneError(err));
+      callbacksRef.current.onError(mapMicrophoneError(err));
     }
-  }, [resetSilenceTimer, silenceThreshold, teardownAudioGraph]);
+  }
 
-  const toggleRecording = useCallback(() => {
+  function toggleRecording() {
     if (isRecordingRef.current) {
       stopRecording();
     } else {
       void startRecording();
     }
-  }, [startRecording, stopRecording]);
+  }
 
   useEffect(() => {
     return () => {
@@ -223,10 +167,5 @@ export function useVoiceRecorder({
     };
   }, [teardownAudioGraph]);
 
-  return {
-    isRecording,
-    startRecording,
-    stopRecording,
-    toggleRecording,
-  };
+  return { isRecording, startRecording, toggleRecording };
 }

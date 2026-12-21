@@ -44,10 +44,10 @@ def build_steps(root: Path, python: str, npm: str) -> list[Step]:
     return steps
 
 
-def main(argv: list[str] | None = None) -> int:
+def main() -> int:
     parser = argparse.ArgumentParser(description="Install everything, models included.")
     parser.add_argument("--dry-run", action="store_true", help="only print the steps")
-    dry_run = parser.parse_args(argv).dry_run
+    dry_run = parser.parse_args().dry_run
 
     if sys.version_info < (3, 12):  # noqa: UP036 (run by the system Python)
         print("Python 3.12 or newer is required.")

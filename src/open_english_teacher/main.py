@@ -1,5 +1,6 @@
 """FastAPI application entrypoint."""
 
+from functools import cache
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -7,13 +8,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from langgraph.graph.state import CompiledStateGraph
 
 from open_english_teacher.agent import build_tutor_graph
-from open_english_teacher.api import (
-    create_chat_router,
-    create_events_router,
-    create_sessions_router,
-    create_status_router,
-    create_voice_router,
-)
+from open_english_teacher.api.routes_chat import create_chat_router
+from open_english_teacher.api.routes_events import create_events_router
+from open_english_teacher.api.routes_sessions import create_sessions_router
+from open_english_teacher.api.routes_status import create_status_router
+from open_english_teacher.api.routes_voice import create_voice_router
 from open_english_teacher.llm import DEFAULT_OPENROUTER_MODEL
 from open_english_teacher.logging import EventLogger
 from open_english_teacher.pronunciation import PronunciationChecker, build_default_checker
@@ -41,15 +40,12 @@ def create_app(
         allow_headers=["*"],
     )
 
-    cached_graph: CompiledStateGraph | None = tutor_graph
     event_logger = EventLogger(data_dir=data_dir)
     session_store = SessionStore(data_dir=data_dir)
 
+    @cache
     def get_graph() -> CompiledStateGraph:
-        nonlocal cached_graph
-        if cached_graph is None:
-            cached_graph = build_tutor_graph()
-        return cached_graph
+        return tutor_graph if tutor_graph is not None else build_tutor_graph()
 
     application.include_router(create_status_router(model_name=model_name))
     application.include_router(
@@ -62,10 +58,7 @@ def create_app(
     )
     application.include_router(create_events_router(event_logger=event_logger))
     application.include_router(
-        create_sessions_router(
-            session_store=session_store,
-            event_logger=event_logger,
-        )
+        create_sessions_router(session_store=session_store, event_logger=event_logger)
     )
     application.include_router(
         create_voice_router(

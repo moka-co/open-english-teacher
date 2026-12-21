@@ -15,11 +15,6 @@ WORD_PATTERN = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 _ANY = None
 
 
-def split_words(sentence: str) -> list[str]:
-    """Return the lowercase words of a sentence."""
-    return WORD_PATTERN.findall(sentence.replace("’", "'").lower())
-
-
 def _variants(words: list[str], dictionary: BritfoneDictionary) -> list[list[list[str | None]]]:
     """Accepted pronunciations of each word in this sentence."""
     looked_up = [dictionary.lookup(word) for word in words]
@@ -34,10 +29,10 @@ def _variants(words: list[str], dictionary: BritfoneDictionary) -> list[list[lis
     return result
 
 
-def _align(variants: list[list[list[str | None]]], heard: list[str]) -> list[tuple[int, int]]:
+def _align(variants: list[list[list[str | None]]], heard: list[str]) -> tuple[int, list[int]]:
     """Split `heard` between the words so that the total number of errors is smallest.
 
-    Returns the `(start, end)` of each word.
+    Returns that number and the end of each word.
     """
     # A cell is (cost, -start of the current word): on a tie, the word starts as late as
     # possible, so an extra sound goes to the word before it.
@@ -64,34 +59,22 @@ def _align(variants: list[list[list[str | None]]], heard: list[str]) -> list[tup
         row = [cost for cost, _ in best]
         trace.append([-negative_start for _, negative_start in best])
 
-    spans: list[tuple[int, int]] = []
+    ends: list[int] = []
     end = len(heard)
     for starts in reversed(trace):
-        spans.append((starts[end], end))
+        ends.append(end)
         end = starts[end]
-    return spans[::-1]
-
-
-def _distance(expected: list[str], heard: list[str]) -> int:
-    """Edit distance between the expected and the heard phonemes of one word."""
-    previous = list(range(len(heard) + 1))
-    for i, phoneme in enumerate(expected, start=1):
-        current = [i]
-        for j, symbol in enumerate(heard, start=1):
-            differs = 0 if matches(phoneme, symbol) else 1
-            current.append(min(previous[j - 1] + differs, previous[j] + 1, current[j - 1] + 1))
-        previous = current
-    return previous[-1]
+    return row[-1], ends[::-1]
 
 
 def _align_segments(variants: list[list[list[str | None]]], heard: list[str]) -> list[list[str]]:
     """Split the model's symbols by word."""
     # Align on converted phonemes, remembering which model symbol each one came from.
     converted = [(phoneme, i) for i, symbol in enumerate(heard) for phoneme in from_model(symbol)]
-    spans = _align(variants, [phoneme for phoneme, _ in converted])
+    _, ends = _align(variants, [phoneme for phoneme, _ in converted])
     segments: list[list[str]] = []
     taken = 0
-    for _, end in spans:
+    for end in ends:
         # A symbol that stands for two phonemes belongs to the first word that uses it.
         last = converted[end - 1][1] + 1 if end else 0
         segments.append(heard[taken : max(taken, last)])
@@ -107,24 +90,22 @@ def score_sentence(
     threshold: float = DEFAULT_WRONG_WORD_THRESHOLD,
 ) -> list[WordScore]:
     """Score each word of `sentence` against the model's `heard` symbols."""
-    words = split_words(sentence)
-    if not words:
-        return []
+    words = WORD_PATTERN.findall(sentence.replace("’", "'").lower())
     variants = _variants(words, dictionary)
     segments = _align_segments(variants, heard)
 
     scores: list[WordScore] = []
     for word, word_variants, segment in zip(words, variants, segments, strict=True):
         heard_text = " ".join(segment)
-        known = [variant for variant in word_variants if _ANY not in variant]
-        if not known:
+        if _ANY in word_variants[0]:
             scores.append(
                 WordScore(word=word, error=None, wrong=False, expected="", heard=heard_text)
             )
             continue
         part = [phoneme for symbol in segment for phoneme in from_model(symbol)]
         error, expected = min(
-            (min(_distance(variant, part) / len(variant), 1.0), variant) for variant in known
+            (min(_align([[variant]], part)[0] / len(variant), 1.0), variant)
+            for variant in word_variants
         )
         scores.append(
             WordScore(

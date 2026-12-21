@@ -19,9 +19,7 @@ class BritfoneDictionary:
         """Load `WORD(n), p h o n e m e s` lines."""
         entries: dict[str, list[list[str]]] = {}
         for line in Path(path).read_text(encoding="utf-8").splitlines():
-            head, separator, pronunciation = line.partition(",")
-            if not separator:
-                continue
+            head, _, pronunciation = line.partition(",")
             word = re.sub(r"\(\d+\)$", "", head.strip()).lower()
             phonemes = from_dictionary(pronunciation.split())
             if word and phonemes:

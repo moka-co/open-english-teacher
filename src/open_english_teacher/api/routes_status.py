@@ -15,7 +15,7 @@ def create_status_router(*, model_name: str) -> APIRouter:
         """Return service health status."""
         return {"status": "ok"}
 
-    @router.get("/api/status", response_model=StatusResponse)
+    @router.get("/api/status")
     def status() -> StatusResponse:
         """Return whether OpenRouter API credentials are configured."""
         try:

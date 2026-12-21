@@ -10,14 +10,10 @@ def create_events_router(*, event_logger: EventLogger) -> APIRouter:
     """Create the router for recording user-action events."""
     router = APIRouter()
 
-    @router.post("/api/events/action", status_code=201, response_model=ActionLogResponse)
+    @router.post("/api/events/action", status_code=201)
     def log_action(request: ActionLogRequest) -> ActionLogResponse:
         """Persist a single user-action event to JSONL logs."""
-        event = UserActionEvent(
-            action=request.action,
-            session_id=request.session_id,
-            metadata=request.metadata,
-        )
+        event = UserActionEvent(**request.model_dump())
         event_logger.log_user_action(event)
         return ActionLogResponse(logged=True, timestamp=event.timestamp)
 
