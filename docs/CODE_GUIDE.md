@@ -18,6 +18,7 @@ src/open_english_teacher/   Python backend
 frontend/src/               React interface
 prompts/                    text of the tutor's instructions
 scripts/                    command-line helpers
+experiments/                manual trials, not part of the app
 tests/                      backend tests
 knowledge-base/             notes on the Cambridge B2 First exam
 data/                       local database, chats and logs (not in git)
@@ -120,13 +121,35 @@ Review and Statistics in the sidebar are placeholder pages.
 ## Everything else
 
 - `prompts/`: edit these to change how the tutor behaves. `voice_turn.md` covers spoken turns. The system prompts are read when the graph is built, so restart the backend after editing them.
+- `scripts/first_setup.py`: first installation. Creates `.venv`, installs all packages, downloads the phoneme model, creates the database and `.env`. `--dry-run` only prints the steps.
 - `scripts/init_db.py`: creates `data/app.db` with empty tables.
 - `scripts/smoke_voice.py`: sends the test speech to the real model. Run by hand only.
 - `tests/`: one file per area, named `test_<area>.py`. They use fake models and never call OpenRouter.
 - `.github/workflows/ci.yml`: runs the lint, test and build checks on each push and pull request.
 
+## `experiments/`: manual trials
+
+Run by hand only. The app, the tests and CI do not use them.
+
+### `try_phonetic_model.py`
+
+Tries the phoneme model (`facebook/wav2vec2-xlsr-53-espeak-cv-ft`) on speech from an AI British voice (`en-GB-SoniaNeural`, through `edge-tts`) and prints, for each clip, the text spoken and the phonemes heard. By default it says four contrast pairs: think/sink, ship/sheep, three/tree and high/hah.
+
+It needs `ffmpeg` on `PATH` and packages that are not in the project's requirements. With `.venv` active:
+
+```bash
+pip install torch "transformers>=4.48,<6" edge-tts
+python experiments/try_phonetic_model.py
+python experiments/try_phonetic_model.py think "I think so"
+```
+
+- The first run downloads the model, about 1.3 GB, to the Hugging Face cache.
+- The voice is an online service, so it needs a connection and the text is sent to Microsoft.
+- The clips are saved in `data/try_phonetic/` (not in git). The next run overwrites them.
+- It only shows what the model heard. It does not score against a British dictionary.
+
 ## Not built yet
 
-Phoneme scoring and word review are in the plan in `README.md`, but there is no code for them yet.
+Phoneme scoring and word review are in the plan in `README.md`, but there is no code for them in the app yet.
 
 See `README.md` for how to run the project and `AGENTS.md` for the working rules.
