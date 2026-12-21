@@ -20,6 +20,14 @@ How voice input works and how to test it: [`docs/VOICE_INPUT.md`](docs/VOICE_INP
 
 ## Local Development
 
+Quick setup (needs Python 3.12+ and Node.js; downloads all packages and the phoneme model, well over 1 GB):
+
+```bash
+python scripts/first_setup.py
+```
+
+Then set `OPENROUTER_API_KEY` in `.env` and start the API (step 5) and the frontend (`npm run dev`). Or install by hand:
+
 1. Create and activate a virtual environment:
 
    - **Windows (PowerShell):**
@@ -59,7 +67,7 @@ How voice input works and how to test it: [`docs/VOICE_INPUT.md`](docs/VOICE_INP
    uvicorn open_english_teacher.main:app --reload
    ```
 
-6. Optional: enable the pronunciation check. Without it the tutor still chats, but says nothing about how you sounded.
+6. Optional (the quick setup already does this): enable the pronunciation check. Without it the tutor still chats, but says nothing about how you sounded.
 
    ```bash
    pip install -r requirements-phonetic.txt
