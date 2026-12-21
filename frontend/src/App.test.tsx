@@ -52,23 +52,22 @@ test("test_chat_when_user_sends_message_displays_tutor_reply", async () => {
     screen.getByText("Let's practise B2 travel pronunciation"),
   ).toBeVisible();
   await waitFor(() => {
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-  expect(fetchMock).toHaveBeenCalledWith(
-    "/api/chat",
-    expect.objectContaining({
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: [
-          {
-            role: "user",
-            content: "Let's practise B2 travel pronunciation",
-          },
-        ],
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/chat",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: [
+            {
+              role: "user",
+              content: "Let's practise B2 travel pronunciation",
+            },
+          ],
+        }),
       }),
-    }),
-  );
+    );
+  });
   expect((input as HTMLTextAreaElement).value).toBe("");
 });
 
@@ -213,4 +212,302 @@ test("test_app_when_sidebar_clicked_logs_user_action_event", async () => {
       }),
     );
   });
+});
+
+
+test("test_app_when_mounted_resumes_previous_conversation", async () => {
+  // Arrange
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      session: {
+        id: 3,
+        title: "Travel practice",
+        started_at: "2026-12-21T10:00:00Z",
+        ended_at: null,
+        minutes_active: null,
+        message_count: 2,
+      },
+      messages: [
+        { role: "user", content: "Travel practice" },
+        { role: "assistant", content: "Welcome back to your travel session!" },
+      ],
+      sessions: [
+        {
+          id: 3,
+          title: "Travel practice",
+          started_at: "2026-12-21T10:00:00Z",
+          ended_at: null,
+          minutes_active: null,
+          message_count: 2,
+        },
+      ],
+    }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+
+  // Act
+  render(<App />);
+
+  // Assert
+  expect(
+    await screen.findByText("Welcome back to your travel session!"),
+  ).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: "Travel practice" }),
+  ).toBeVisible();
+});
+
+test("test_chat_when_clear_command_submitted_starts_fresh_session", async () => {
+  // Arrange
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === "/api/sessions/current") {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          session: {
+            id: 1,
+            title: "Old chat",
+            started_at: "2026-12-21T10:00:00Z",
+            ended_at: null,
+            minutes_active: null,
+            message_count: 1,
+          },
+          messages: [{ role: "user", content: "Old chat" }],
+          sessions: [
+            {
+              id: 1,
+              title: "Old chat",
+              started_at: "2026-12-21T10:00:00Z",
+              ended_at: null,
+              minutes_active: null,
+              message_count: 1,
+            },
+          ],
+        }),
+      };
+    }
+    if (url === "/api/sessions/clear") {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          session: {
+            id: 2,
+            title: "New conversation",
+            started_at: "2026-12-21T10:05:00Z",
+            ended_at: null,
+            minutes_active: null,
+            message_count: 0,
+          },
+          messages: [],
+          sessions: [
+            {
+              id: 2,
+              title: "New conversation",
+              started_at: "2026-12-21T10:05:00Z",
+              ended_at: null,
+              minutes_active: null,
+              message_count: 0,
+            },
+            {
+              id: 1,
+              title: "Old chat",
+              started_at: "2026-12-21T10:00:00Z",
+              ended_at: "2026-12-21T10:05:00Z",
+              minutes_active: 1.0,
+              message_count: 1,
+            },
+          ],
+        }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+  await screen.findByRole("button", { name: "Old chat" });
+
+  const input = screen.getByRole("textbox", { name: "Message" });
+  const sendButton = screen.getByRole("button", { name: "Send" });
+
+  // Act
+  fireEvent.change(input, { target: { value: "/clear" } });
+  fireEvent.click(sendButton);
+
+  // Assert
+  expect(
+    await screen.findByText("Chat with your English tutor to start practising."),
+  ).toBeVisible();
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/sessions/clear",
+    expect.objectContaining({ method: "POST" }),
+  );
+  expect(fetchMock).not.toHaveBeenCalledWith("/api/chat", expect.anything());
+});
+
+test("test_sidebar_when_previous_session_clicked_loads_its_messages", async () => {
+  // Arrange
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === "/api/sessions/current") {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          session: {
+            id: 2,
+            title: "New conversation",
+            started_at: "2026-12-21T10:05:00Z",
+            ended_at: null,
+            minutes_active: null,
+            message_count: 0,
+          },
+          messages: [],
+          sessions: [
+            {
+              id: 2,
+              title: "New conversation",
+              started_at: "2026-12-21T10:05:00Z",
+              ended_at: null,
+              minutes_active: null,
+              message_count: 0,
+            },
+            {
+              id: 1,
+              title: "Earlier session",
+              started_at: "2026-12-21T09:00:00Z",
+              ended_at: "2026-12-21T09:10:00Z",
+              minutes_active: 5.0,
+              message_count: 2,
+            },
+          ],
+        }),
+      };
+    }
+    if (url === "/api/sessions/1/activate") {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          session: {
+            id: 1,
+            title: "Earlier session",
+            started_at: "2026-12-21T09:00:00Z",
+            ended_at: null,
+            minutes_active: 5.0,
+            message_count: 2,
+          },
+          messages: [
+            { role: "user", content: "Earlier session" },
+            { role: "assistant", content: "Restored earlier reply." },
+          ],
+          sessions: [
+            {
+              id: 2,
+              title: "New conversation",
+              started_at: "2026-12-21T10:05:00Z",
+              ended_at: "2026-12-21T10:06:00Z",
+              minutes_active: 0.0,
+              message_count: 0,
+            },
+            {
+              id: 1,
+              title: "Earlier session",
+              started_at: "2026-12-21T09:00:00Z",
+              ended_at: null,
+              minutes_active: 5.0,
+              message_count: 2,
+            },
+          ],
+        }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+  const historyButton = await screen.findByRole("button", {
+    name: "Earlier session",
+  });
+
+  // Act
+  fireEvent.click(historyButton);
+
+  // Assert
+  expect(await screen.findByText("Restored earlier reply.")).toBeVisible();
+});
+
+test("test_sidebar_when_delete_all_chats_clicked_clears_history", async () => {
+  // Arrange
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/sessions/current") {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          session: {
+            id: 1,
+            title: "First chat",
+            started_at: "2026-12-21T10:00:00Z",
+            ended_at: null,
+            minutes_active: null,
+            message_count: 1,
+          },
+          messages: [{ role: "user", content: "First chat" }],
+          sessions: [
+            {
+              id: 1,
+              title: "First chat",
+              started_at: "2026-12-21T10:00:00Z",
+              ended_at: null,
+              minutes_active: null,
+              message_count: 1,
+            },
+          ],
+        }),
+      };
+    }
+    if (url === "/api/sessions" && init?.method === "DELETE") {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          session: {
+            id: 2,
+            title: "New conversation",
+            started_at: "2026-12-21T10:10:00Z",
+            ended_at: null,
+            minutes_active: null,
+            message_count: 0,
+          },
+          messages: [],
+          sessions: [
+            {
+              id: 2,
+              title: "New conversation",
+              started_at: "2026-12-21T10:10:00Z",
+              ended_at: null,
+              minutes_active: null,
+              message_count: 0,
+            },
+          ],
+        }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+  await screen.findByRole("button", { name: "First chat" });
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "Delete all chats" }));
+
+  // Assert
+  expect(
+    await screen.findByText("Chat with your English tutor to start practising."),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "First chat" })).toBeNull();
 });

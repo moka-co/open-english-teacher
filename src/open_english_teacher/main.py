@@ -10,10 +10,12 @@ from open_english_teacher.agent import build_tutor_graph
 from open_english_teacher.api import (
     create_chat_router,
     create_events_router,
+    create_sessions_router,
     create_status_router,
 )
 from open_english_teacher.llm import DEFAULT_OPENROUTER_MODEL
 from open_english_teacher.logging import EventLogger
+from open_english_teacher.sessions import SessionStore
 
 
 def create_app(
@@ -34,6 +36,7 @@ def create_app(
 
     cached_graph: CompiledStateGraph | None = tutor_graph
     event_logger = EventLogger(data_dir=data_dir)
+    session_store = SessionStore(data_dir=data_dir)
 
     def get_graph() -> CompiledStateGraph:
         nonlocal cached_graph
@@ -47,9 +50,16 @@ def create_app(
             get_graph=get_graph,
             model_name=model_name,
             event_logger=event_logger,
+            session_store=session_store,
         )
     )
     application.include_router(create_events_router(event_logger=event_logger))
+    application.include_router(
+        create_sessions_router(
+            session_store=session_store,
+            event_logger=event_logger,
+        )
+    )
     return application
 
 

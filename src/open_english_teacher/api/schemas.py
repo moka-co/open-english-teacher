@@ -16,6 +16,7 @@ class ChatRequest(BaseModel):
     """Request payload for the tutor chat endpoint."""
 
     messages: list[ChatMessageInput] = Field(min_length=1)
+    session_id: int | None = None
 
 
 class ChatResponse(BaseModel):
@@ -23,6 +24,7 @@ class ChatResponse(BaseModel):
 
     reply: str
     model: str
+    session_id: int | None = None
 
 
 class StatusResponse(BaseModel):

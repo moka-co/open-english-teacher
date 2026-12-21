@@ -1,0 +1,70 @@
+from pathlib import Path
+
+from open_english_teacher.sessions import SessionStore
+
+
+def test_session_store_when_resumed_returns_latest_open_session_and_messages(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    store = SessionStore(data_dir=tmp_path)
+    first = store.get_or_create_active_session()
+    store.append_message(first.id, "user", "Hello tutor")
+    store.append_message(first.id, "assistant", "Hello! Ready to practise?")
+
+    # Act
+    resumed = store.get_or_create_active_session()
+    messages = store.get_messages(resumed.id)
+
+    # Assert
+    assert resumed.id == first.id
+    assert [(m.role, m.content) for m in messages] == [
+        ("user", "Hello tutor"),
+        ("assistant", "Hello! Ready to practise?"),
+    ]
+
+
+def test_session_store_when_cleared_archives_old_session_and_opens_new_one(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    store = SessionStore(data_dir=tmp_path)
+    first = store.get_or_create_active_session()
+    store.append_message(first.id, "user", "First topic")
+
+    # Act
+    second = store.clear_active_session()
+    summaries = store.list_sessions()
+
+    # Assert
+    assert second.id != first.id
+    assert store.get_messages(second.id) == []
+    assert [s.id for s in summaries] == [second.id, first.id]
+    archived = next(s for s in summaries if s.id == first.id)
+    assert archived.ended_at is not None
+    assert archived.title == "First topic"
+
+
+def test_session_store_when_deleted_or_cleared_all_removes_logs_and_rows(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    store = SessionStore(data_dir=tmp_path)
+    first = store.get_or_create_active_session()
+    store.append_message(first.id, "user", "One")
+    second = store.clear_active_session()
+    store.append_message(second.id, "user", "Two")
+
+    # Act
+    after_single_delete = store.delete_session(first.id)
+    remaining_ids = [s.id for s in store.list_sessions()]
+    after_delete_all = store.delete_all_sessions()
+    final_summaries = store.list_sessions()
+
+    # Assert
+    assert after_single_delete.id == second.id
+    assert remaining_ids == [second.id]
+    assert not (tmp_path / "sessions" / f"session_{first.id}.jsonl").exists()
+    assert after_delete_all.id != second.id
+    assert [s.id for s in final_summaries] == [after_delete_all.id]
+    assert store.get_messages(after_delete_all.id) == []

@@ -8,6 +8,7 @@ export interface ChatMessage {
 export interface ChatResponse {
   reply: string;
   model: string;
+  session_id?: number | null;
 }
 
 interface ChatErrorPayload {
@@ -76,6 +77,12 @@ async function postTutorEndpoint(
 
 export async function sendChatMessages(
   messages: ChatMessage[],
+  sessionId?: number | null,
 ): Promise<ChatResponse> {
-  return postTutorEndpoint("/api/chat", { messages });
+  return postTutorEndpoint("/api/chat", {
+    messages,
+    ...(sessionId !== undefined && sessionId !== null
+      ? { session_id: sessionId }
+      : {}),
+  });
 }

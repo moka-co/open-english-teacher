@@ -1,0 +1,44 @@
+"""Pydantic models for SQLite sessions and JSONL chat transcripts."""
+
+from typing import Literal
+
+from pydantic import BaseModel
+
+
+class SessionRecord(BaseModel):
+    """Row from the SQLite `sessions` table."""
+
+    id: int
+    user_id: int
+    focus: str
+    started_at: str
+    ended_at: str | None = None
+    new_words_learned: int = 0
+    words_corrected: int = 0
+    minutes_active: float | None = None
+
+
+class SessionSummaryItem(BaseModel):
+    """Summary of a conversation session shown in the sidebar."""
+
+    id: int
+    title: str
+    started_at: str
+    ended_at: str | None = None
+    minutes_active: float | None = None
+    message_count: int = 0
+
+
+class SessionMessageItem(BaseModel):
+    """Single message stored in a session's JSONL transcript."""
+
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class ActiveSessionPayload(BaseModel):
+    """Payload returned for active/resumed/cleared/deleted session actions."""
+
+    session: SessionSummaryItem
+    messages: list[SessionMessageItem]
+    sessions: list[SessionSummaryItem]

@@ -1,4 +1,4 @@
-"""Tutor chat endpoints with structured action and agent-call logging."""
+"""Tutor chat endpoints with structured action, agent-call, and session logging."""
 
 from collections.abc import Callable
 from time import perf_counter
@@ -15,6 +15,7 @@ from open_english_teacher.api.errors import (
 )
 from open_english_teacher.api.schemas import ChatRequest, ChatResponse
 from open_english_teacher.logging import AgentCallEvent, EventLogger, UserActionEvent
+from open_english_teacher.sessions import SessionStore
 
 
 def create_chat_router(
@@ -22,11 +23,14 @@ def create_chat_router(
     get_graph: Callable[[], CompiledStateGraph],
     model_name: str,
     event_logger: EventLogger,
+    session_store: SessionStore,
 ) -> APIRouter:
     """Create the router for tutor chat and session-start endpoints."""
     router = APIRouter()
 
-    @router.post("/api/session/start", response_model=ChatResponse)
+    @router.post(
+        "/api/session/start", response_model=ChatResponse, response_model_exclude_none=True
+    )
     def start_session() -> ChatResponse:
         """Start a practice session with an opening prompt from the tutor."""
         opening_instruction = (
@@ -57,12 +61,14 @@ def create_chat_router(
         )
         return ChatResponse(reply=reply_text, model=model_name)
 
-    @router.post("/api/chat", response_model=ChatResponse)
+    @router.post("/api/chat", response_model=ChatResponse, response_model_exclude_none=True)
     def chat(request: ChatRequest) -> ChatResponse:
         """Run a conversation turn through the LangGraph tutor."""
+        session_id = request.session_id
         event_logger.log_user_action(
             UserActionEvent(
                 action="chat_message_sent",
+                session_id=session_id,
                 metadata={"message_count": len(request.messages)},
             )
         )
@@ -80,6 +86,7 @@ def create_chat_router(
         reply_text = extract_reply_text(last_message.content) if last_message else ""
         event_logger.log_agent_call(
             AgentCallEvent(
+                session_id=session_id,
                 model=model_name,
                 input_messages=[item.model_dump() for item in request.messages],
                 reply=reply_text,
@@ -87,6 +94,14 @@ def create_chat_router(
                 duration_ms=elapsed_ms,
             )
         )
-        return ChatResponse(reply=reply_text, model=model_name)
+
+        if session_id is not None:
+            latest_user = request.messages[-1]
+            if latest_user.role == "user":
+                session_store.append_message(session_id, "user", latest_user.content)
+            if reply_text:
+                session_store.append_message(session_id, "assistant", reply_text)
+
+        return ChatResponse(reply=reply_text, model=model_name, session_id=session_id)
 
     return router

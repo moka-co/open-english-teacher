@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   ChatApiError,
@@ -6,6 +6,15 @@ import {
   sendChatMessages,
 } from "./api/chat";
 import { logUserAction } from "./api/events";
+import {
+  type ActiveSessionPayload,
+  type SessionSummary,
+  activateSession,
+  clearCurrentSession,
+  deleteAllSessions,
+  deleteSession,
+  fetchCurrentSession,
+} from "./api/sessions";
 import { ChatComposer } from "./components/ChatComposer";
 import { type ChatErrorState, ChatThread } from "./components/ChatThread";
 import { Sidebar, type SidebarSection } from "./components/Sidebar";
@@ -29,12 +38,39 @@ const PLACEHOLDER_SECTIONS: Record<
 export default function App() {
   const [activeSection, setActiveSection] = useState<SidebarSection>("home");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<ChatErrorState | null>(null);
   const [activeModel, setActiveModel] = useState<string | null>(null);
 
   const canSend = input.trim().length > 0 && !isLoading;
+
+  function applySessionPayload(payload: ActiveSessionPayload) {
+    if (!payload?.session || !Array.isArray(payload.messages)) {
+      return;
+    }
+    setActiveSessionId(payload.session.id);
+    setMessages(payload.messages);
+    setSessions(Array.isArray(payload.sessions) ? payload.sessions : []);
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchCurrentSession()
+      .then((payload) => {
+        if (!cancelled) {
+          applySessionPayload(payload);
+        }
+      })
+      .catch(() => {
+        // Keep empty chat state if session endpoint is unreachable in isolated tests.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function applyApiError(err: unknown) {
     if (err instanceof ChatApiError) {
@@ -47,9 +83,33 @@ export default function App() {
     }
   }
 
+  async function handleClearSession(actionName: string) {
+    if (isLoading) {
+      return;
+    }
+    setInput("");
+    setError(null);
+    setActiveSection("home");
+    setIsLoading(true);
+    try {
+      const payload = await clearCurrentSession();
+      applySessionPayload(payload);
+      logUserAction(actionName, {}, payload.session?.id ?? null);
+    } catch {
+      setMessages([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
   async function submitMessage(rawText: string) {
     const trimmed = rawText.trim();
     if (!trimmed || isLoading) {
+      return;
+    }
+
+    if (trimmed.toLowerCase() === "/clear") {
+      await handleClearSession("slash_clear_submitted");
       return;
     }
 
@@ -64,12 +124,21 @@ export default function App() {
     setIsLoading(true);
 
     try {
-      const data = await sendChatMessages(nextMessages);
+      const data = await sendChatMessages(nextMessages, activeSessionId);
       setActiveModel(data.model);
       setMessages((prev) => [
         ...prev,
         { role: "assistant", content: data.reply },
       ]);
+      if (activeSessionId !== null) {
+        void fetchCurrentSession()
+          .then((payload) => {
+            if (Array.isArray(payload?.sessions)) {
+              setSessions(payload.sessions);
+            }
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       applyApiError(err);
     } finally {
@@ -79,23 +148,60 @@ export default function App() {
 
   function handleSelectSection(section: SidebarSection) {
     setActiveSection(section);
-    logUserAction("sidebar_section_selected", { section });
+    logUserAction("sidebar_section_selected", { section }, activeSessionId);
   }
 
-  function handleNewSession() {
-    setMessages([]);
-    setInput("");
+  async function handleSelectSession(sessionId: number) {
+    if (isLoading) {
+      return;
+    }
     setError(null);
     setActiveSection("home");
-    logUserAction("new_session_clicked");
+    try {
+      const payload = await activateSession(sessionId);
+      applySessionPayload(payload);
+    } catch (err) {
+      applyApiError(err);
+    }
+  }
+
+  async function handleDeleteSession(sessionId: number) {
+    if (isLoading) {
+      return;
+    }
+    setError(null);
+    try {
+      const payload = await deleteSession(sessionId);
+      applySessionPayload(payload);
+    } catch (err) {
+      applyApiError(err);
+    }
+  }
+
+  async function handleDeleteAllSessions() {
+    if (isLoading) {
+      return;
+    }
+    setError(null);
+    try {
+      const payload = await deleteAllSessions();
+      applySessionPayload(payload);
+    } catch (err) {
+      applyApiError(err);
+    }
   }
 
   return (
     <div className="flex h-screen bg-slate-50 text-slate-900">
       <Sidebar
         activeSection={activeSection}
+        sessions={sessions}
+        activeSessionId={activeSessionId}
         onSelectSection={handleSelectSection}
-        onNewSession={handleNewSession}
+        onNewSession={() => void handleClearSession("new_session_clicked")}
+        onSelectSession={(id) => void handleSelectSession(id)}
+        onDeleteSession={(id) => void handleDeleteSession(id)}
+        onDeleteAllSessions={() => void handleDeleteAllSessions()}
       />
 
       <main className="flex min-w-0 flex-1 flex-col">
