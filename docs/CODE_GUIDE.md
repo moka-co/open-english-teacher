@@ -94,7 +94,7 @@ This is the project's own package, not Python's `logging` module.
 
 ### `llm.py`, `prompts.py`, `db.py`
 
-- `llm.py`: reads `OPENROUTER_API_KEY` from the environment or `.env` and creates the model client (`google/gemini-3.8-flash`).
+- `llm.py`: reads `OPENROUTER_API_KEY` from the environment or `.env` and creates the model client (`google/gemini-3.8-flash`, low reasoning effort).
 - `prompts.py`: loads a file from `prompts/` and fills placeholders such as `{level}`.
 - `db.py`: the four tables, `users`, `words`, `sessions` and `sentences`. `words` and `sentences` are not filled yet.
 

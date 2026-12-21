@@ -67,3 +67,27 @@ def test_load_prompt_when_voice_turn_loaded_includes_transcript_instruction() ->
     # Assert
     assert "B2 First" in rendered
     assert "Transcript:" in rendered
+
+
+def test_load_prompt_when_tutor_system_loaded_replies_in_student_language() -> None:
+    # Arrange
+    level = "B2 First"
+
+    # Act
+    rendered = load_prompt("tutor_system", level=level)
+
+    # Assert
+    assert "language of the student's latest message" in rendered
+    assert "Italian" in rendered
+
+
+def test_load_prompt_when_tutor_system_loaded_opens_relaxed_then_turns_stricter() -> None:
+    # Arrange
+    level = "B2 First"
+
+    # Act
+    rendered = load_prompt("tutor_system", level=level)
+
+    # Assert
+    assert "First two exchanges" in rendered
+    assert "From the third exchange" in rendered

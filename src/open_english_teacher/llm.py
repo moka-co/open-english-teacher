@@ -8,6 +8,7 @@ from langchain_openai import ChatOpenAI
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_OPENROUTER_MODEL = "google/gemini-3.8-flash"
+DEFAULT_REASONING_EFFORT = "low"
 DEFAULT_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 
 
@@ -46,5 +47,6 @@ def create_openrouter_chat_model(
         api_key=resolved_key,
         base_url=base_url,
         temperature=temperature,
+        extra_body={"reasoning": {"effort": DEFAULT_REASONING_EFFORT}},
         default_headers={"X-Title": "Open English Teacher"},
     )
