@@ -812,3 +812,88 @@ test("test_voice_chat_when_response_includes_wrong_words_renders_soft_red_highli
   expect(bigEl.getAttribute("data-word-wrong")).toBeNull();
   expect(bigEl.className).not.toContain("red");
 });
+
+test("test_home_when_last_session_exists_displays_three_stat_last_session_summary", async () => {
+  // Arrange
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.includes("/api/sessions/current")) {
+        return new Response(
+          JSON.stringify({ session_id: 2, title: "1 Jan, 10:30", messages: [] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/statistics")) {
+        return new Response(
+          JSON.stringify({
+            last_session: {
+              session_id: 1,
+              title: "1 Jan, 10:00",
+              started_at: "2026-01-01T10:00:00Z",
+              ended_at: "2026-01-01T10:15:00Z",
+              is_active: false,
+              new_words_learned: 4,
+              words_corrected: 2,
+              minutes_active: 9.5,
+            },
+            current_session: {
+              session_id: 2,
+              title: "1 Jan, 10:30",
+              started_at: "2026-01-01T10:30:00Z",
+              ended_at: null,
+              is_active: true,
+              new_words_learned: 0,
+              words_corrected: 0,
+              minutes_active: 0,
+            },
+            totals: {
+              total_sessions: 2,
+              new_words_learned: 4,
+              words_corrected: 2,
+              minutes_active: 9.5,
+              completed_topics: 0,
+              total_topics: 1,
+              missing_topics: 1,
+              total_learned_sentences: 0,
+              total_target_sentences: 60,
+            },
+            topics: [
+              {
+                topic: "sport",
+                learned_sentences: 0,
+                target_sentences: 60,
+                remaining_sentences: 60,
+                completed: false,
+                easy_learned: 0,
+                easy_target: 10,
+                medium_learned: 0,
+                medium_target: 20,
+                hard_learned: 0,
+                hard_target: 30,
+              },
+            ],
+            missing_topics: ["sport"],
+            difficult_words: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    }),
+  );
+
+  // Act
+  render(<App />);
+
+  // Assert
+  const banner = await screen.findByLabelText("Last session summary");
+  expect(banner).toBeVisible();
+  expect(banner).toHaveTextContent("4");
+  expect(banner).toHaveTextContent("2");
+  expect(banner).toHaveTextContent("9.5 min");
+  expect(
+    screen.getByText("Chat with your English tutor to start practising."),
+  ).toBeVisible();
+});

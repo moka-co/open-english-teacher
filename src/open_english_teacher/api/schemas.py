@@ -154,3 +154,66 @@ class ReviewAttemptResponse(BaseModel):
     attempt_today: int
     remaining_attempts_today: int
     updated_card: ReviewCardItem | None = None
+
+
+class SessionStatsSummary(BaseModel):
+    """Per-session statistics summary."""
+
+    session_id: int
+    title: str
+    started_at: str
+    ended_at: str | None = None
+    is_active: bool
+    new_words_learned: int
+    words_corrected: int
+    minutes_active: float
+
+
+class OverallStatsSummary(BaseModel):
+    """Aggregated all-time statistics across sessions and B2 First topics."""
+
+    total_sessions: int
+    new_words_learned: int
+    words_corrected: int
+    minutes_active: float
+    completed_topics: int
+    total_topics: int
+    missing_topics: int
+    total_learned_sentences: int
+    total_target_sentences: int
+
+
+class TopicProgressItem(BaseModel):
+    """Progress against the study plan for a single B2 First topic."""
+
+    topic: str
+    learned_sentences: int
+    target_sentences: int
+    remaining_sentences: int
+    completed: bool
+    easy_learned: int
+    easy_target: int
+    medium_learned: int
+    medium_target: int
+    hard_learned: int
+    hard_target: int
+
+
+class DifficultWordItem(BaseModel):
+    """Word with recorded pronunciation errors."""
+
+    word: str
+    phonemes: str
+    status: Literal["unseen", "learned", "wrong", "corrected"]
+    times_wrong: int
+
+
+class StatisticsResponse(BaseModel):
+    """Response payload for GET /api/statistics."""
+
+    last_session: SessionStatsSummary | None = None
+    current_session: SessionStatsSummary | None = None
+    totals: OverallStatsSummary
+    topics: list[TopicProgressItem]
+    missing_topics: list[str]
+    difficult_words: list[DifficultWordItem]

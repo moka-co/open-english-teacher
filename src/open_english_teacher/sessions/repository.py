@@ -182,6 +182,16 @@ class SessionStore:
             rows = conn.execute("SELECT * FROM sessions ORDER BY id DESC").fetchall()
         return [self.to_summary(SessionRecord(**row)) for row in rows]
 
+    def compute_session_minutes(self, session_id: int) -> float:
+        """Compute active minutes for a session from its user-action events."""
+        return self._compute_session_minutes(session_id)
+
+    def list_session_records(self) -> list[SessionRecord]:
+        """Return all session rows ordered newest first."""
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM sessions ORDER BY id DESC").fetchall()
+        return [SessionRecord(**row) for row in rows]
+
     def activate_session(self, session_id: int) -> SessionRecord:
         """Set a previous session as active (open) and close other open sessions."""
         with self._connect() as conn:

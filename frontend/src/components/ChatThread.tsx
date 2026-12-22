@@ -1,4 +1,6 @@
 import type { ChatErrorState, ChatMessage } from "../api/chat";
+import type { SessionStatsSummary } from "../api/statistics";
+import { LastSessionBanner } from "./LastSessionBanner";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { PronunciationExamples } from "./PronunciationExamples";
 import { ReplayButton } from "./ReplayButton";
@@ -9,6 +11,7 @@ interface ChatThreadProps {
   isLoading: boolean;
   error: ChatErrorState | null;
   sessionId?: number | null;
+  lastSession?: SessionStatsSummary | null;
 }
 
 export function ChatThread({
@@ -16,14 +19,18 @@ export function ChatThread({
   isLoading,
   error,
   sessionId,
+  lastSession,
 }: ChatThreadProps) {
   return (
     <div className="flex-1 overflow-y-auto px-8 py-6">
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
         {messages.length === 0 ? (
-          <p className="py-16 text-center text-sm text-slate-500">
-            Chat with your English tutor to start practising.
-          </p>
+          <>
+            {lastSession && <LastSessionBanner summary={lastSession} />}
+            <p className="py-16 text-center text-sm text-slate-500">
+              Chat with your English tutor to start practising.
+            </p>
+          </>
         ) : (
           messages.map((message, index) => {
             const isUser = message.role === "user";

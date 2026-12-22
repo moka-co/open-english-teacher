@@ -87,6 +87,16 @@ class WordStore:
             ).fetchall()
         return [WordRecord(**dict(row)) for row in rows]
 
+    def list_most_wrong_words(self, *, limit: int = 8) -> list[WordRecord]:
+        """Return words with errors ordered by most wrong first, then alphabetically."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT id, word, phonemes, status, times_wrong FROM words "
+                "WHERE times_wrong > 0 ORDER BY times_wrong DESC, word ASC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [WordRecord(**dict(row)) for row in rows]
+
     def record_scores(
         self,
         scores: Sequence[WordScore],

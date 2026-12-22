@@ -147,7 +147,7 @@ For every spoken turn, before the tutor answers: the phoneme model (`wav2vec2`) 
 | `api/events.ts` | Sends user actions to be logged. A failure here is ignored |
 | `App.test.tsx`, `test/setup.ts` | Frontend tests and their setup |
 
-Statistics in the sidebar is a placeholder page; Review is implemented via `ReviewScreen.tsx` and `api/review.ts` (backed by `api/routes_review.py`).
+Review is implemented via `ReviewScreen.tsx` and `api/review.ts` (backed by `api/routes_review.py`), and Statistics is implemented via `StatisticsScreen.tsx`, `LastSessionBanner.tsx`, and `api/statistics.ts` (backed by `GET /api/statistics` in `api/routes_statistics.py`).
 
 ## Everything else
 
@@ -185,6 +185,6 @@ python experiments/try_phonetic_model.py think "I think so"
 
 ## Not built yet
 
-Only Statistics in the sidebar remains a placeholder page.
+All primary sidebar sections (Home, Review, and Statistics) are implemented.
 
 See `README.md` for how to run the project and `AGENTS.md` for the working rules.

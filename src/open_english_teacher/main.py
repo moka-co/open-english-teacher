@@ -13,6 +13,7 @@ from open_english_teacher.api.routes_chat import create_chat_router
 from open_english_teacher.api.routes_events import create_events_router
 from open_english_teacher.api.routes_review import create_review_router
 from open_english_teacher.api.routes_sessions import create_sessions_router
+from open_english_teacher.api.routes_statistics import create_statistics_router
 from open_english_teacher.api.routes_status import create_status_router
 from open_english_teacher.api.routes_voice import create_voice_router
 from open_english_teacher.config import DEFAULT_SETTINGS, Settings
@@ -109,6 +110,14 @@ def create_app(
             practice_service=practice_service,
             word_store=word_store,
             pronunciation_checker=pronunciation_checker,
+        )
+    )
+    application.include_router(
+        create_statistics_router(
+            session_store=session_store,
+            sentence_store=sentence_store,
+            word_store=word_store,
+            settings=settings,
         )
     )
     return application

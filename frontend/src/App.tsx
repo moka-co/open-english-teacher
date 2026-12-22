@@ -14,6 +14,10 @@ import {
   type PracticeSelection,
   fetchPracticeOptions,
 } from "./api/practice";
+import {
+  fetchStatistics,
+  type SessionStatsSummary,
+} from "./api/statistics";
 import { sendVoiceChat, transcribeVoice } from "./api/voice";
 import {
   type ActiveSessionPayload,
@@ -29,22 +33,7 @@ import { ChatComposer } from "./components/ChatComposer";
 import { ChatThread } from "./components/ChatThread";
 import { ReviewScreen } from "./components/ReviewScreen";
 import { Sidebar, type SidebarSection } from "./components/Sidebar";
-
-const PLACEHOLDER_SECTIONS: Record<
-  Exclude<SidebarSection, "home">,
-  { title: string; description: string }
-> = {
-  review: {
-    title: "Review",
-    description:
-      "Spaced-repetition word lists and pronunciation feedback reviews will be available in an upcoming milestone.",
-  },
-  statistics: {
-    title: "Statistics",
-    description:
-      "Session history, accuracy trends, and phoneme progress charts will be available in an upcoming milestone.",
-  },
-};
+import { StatisticsScreen } from "./components/StatisticsScreen";
 
 function tutorMessage({ reply, examples }: ChatResponse): ChatMessage {
   return {
@@ -66,6 +55,9 @@ export default function App() {
   const [themes, setThemes] = useState<readonly string[]>(DEFAULT_B2_THEMES);
   const [selectedTopic, setSelectedTopic] = useState("");
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty | "">("");
+  const [lastSession, setLastSession] = useState<SessionStatsSummary | null>(
+    null,
+  );
 
   const practiceSelection: PracticeSelection = {
     topic: selectedTopic || undefined,
@@ -95,6 +87,11 @@ export default function App() {
     void fetchPracticeOptions().then((loadedThemes) => {
       if (!cancelled && loadedThemes) {
         setThemes(loadedThemes);
+      }
+    });
+    void fetchStatistics().then((stats) => {
+      if (!cancelled && stats) {
+        setLastSession(stats.last_session);
       }
     });
     return () => {
@@ -190,6 +187,11 @@ export default function App() {
       const payload = await clearCurrentSession();
       applySessionPayload(payload);
       logUserAction(actionName, {}, payload.session?.id ?? null);
+      void fetchStatistics().then((stats) => {
+        if (stats) {
+          setLastSession(stats.last_session);
+        }
+      });
     } catch {
       setMessages([]);
     } finally {
@@ -291,17 +293,8 @@ export default function App() {
             sessionId={activeSessionId}
             onReviewed={refreshSessionList}
           />
-        ) : activeSection !== "home" ? (
-          <div className="flex-1 overflow-y-auto p-8">
-            <section className="mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-slate-900">
-                {PLACEHOLDER_SECTIONS[activeSection].title}
-              </h2>
-              <p className="mt-2 text-sm text-slate-600">
-                {PLACEHOLDER_SECTIONS[activeSection].description}
-              </p>
-            </section>
-          </div>
+        ) : activeSection === "statistics" ? (
+          <StatisticsScreen />
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
             <ChatThread
@@ -309,6 +302,7 @@ export default function App() {
               isLoading={isLoading}
               error={error}
               sessionId={activeSessionId}
+              lastSession={lastSession}
             />
             <ChatComposer
               value={input}
