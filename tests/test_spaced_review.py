@@ -333,6 +333,7 @@ def test_review_endpoints_when_due_card_read_aloud_scores_audio_updates_schedule
     assert retry_data["passed"] is False
     assert retry_data["remaining_attempts_today"] == 2
     assert retry_data["updated_card"]["wrong_words"] == ["ship"]
+    assert retry_data["examples"] == ["Ship is big", "ship"]
 
     # Act 3: Switch fake checker to clean pronunciation and retry
     checker.wrong_words = set()
@@ -356,3 +357,7 @@ def test_review_endpoints_when_due_card_read_aloud_scores_audio_updates_schedule
     after_data = after_resp.json()
     assert after_data["due_cards"] == []
     assert after_data["upcoming_count"] == 2
+
+    session_log_path = data_dir / "sessions" / f"session_{session.id}.jsonl"
+    session_log = session_log_path.read_text(encoding="utf-8")
+    assert '"review_attempt_submitted"' in session_log

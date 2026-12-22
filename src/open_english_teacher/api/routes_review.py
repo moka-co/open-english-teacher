@@ -13,7 +13,7 @@ from open_english_teacher.api.schemas import (
     ReviewCardItem,
     ReviewQueueResponse,
 )
-from open_english_teacher.logging import EventLogger, WordPerformanceEvent
+from open_english_teacher.logging import EventLogger, UserActionEvent, WordPerformanceEvent
 from open_english_teacher.practice import (
     MAX_REVIEW_ATTEMPTS_PER_DAY,
     PracticeService,
@@ -112,6 +112,13 @@ def create_review_router(
 
         trimmed_wav = decode_recording(request.audio_base64)
         audio_path = save_audio_recording(trimmed_wav, data_dir=data_dir)
+        event_logger.log_user_action(
+            UserActionEvent(
+                action="review_attempt_submitted",
+                session_id=request.session_id,
+                metadata={"sentence_id": record.id, "audio_path": audio_path},
+            )
+        )
 
         report = PronunciationReport(status="unavailable")
         if pronunciation_checker is not None:
@@ -158,7 +165,9 @@ def create_review_router(
         )
 
         blocks = group_wrong_words(report.words)
-        wrong_in_block = [w.word for w in blocks[0].words[:4]] if blocks else []
+        wrong_in_block = (
+            list(dict.fromkeys(w.word for w in blocks[0].wrong_words))[:4] if blocks else []
+        )
         examples = [record.text, *wrong_in_block]
 
         updated_card = (
