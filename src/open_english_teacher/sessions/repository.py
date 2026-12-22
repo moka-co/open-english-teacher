@@ -4,11 +4,12 @@ import json
 import sqlite3
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from open_english_teacher.db import init_db
 from open_english_teacher.logging.activity import compute_active_minutes
 from open_english_teacher.logging.events import utc_now_iso
+from open_english_teacher.pronunciation.models import WordScore
 from open_english_teacher.sessions.models import (
     SessionMessageItem,
     SessionRecord,
@@ -113,6 +114,7 @@ class SessionStore:
         *,
         audio_path: str | None = None,
         examples: list[str] | None = None,
+        words: list[Any] | None = None,
     ) -> None:
         """Append a chat message to the session's JSONL transcript."""
         path = self._session_file(session_id)
@@ -128,6 +130,8 @@ class SessionStore:
             record["audio_path"] = audio_path
         if examples:
             record["examples"] = examples
+        if words:
+            record["words"] = [item.model_dump() for item in words]
         with path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
@@ -147,12 +151,19 @@ class SessionStore:
                 examples = [item for item in examples if isinstance(item, str)]
             else:
                 examples = None
+            raw_words = event.get("words")
+            words = (
+                [WordScore.model_validate(item) for item in raw_words if isinstance(item, dict)]
+                if isinstance(raw_words, list) and raw_words
+                else None
+            )
             messages.append(
                 SessionMessageItem(
                     role=role,
                     content=content,
                     audio_path=event.get("audio_path"),
                     examples=examples,
+                    words=words or None,
                 )
             )
         return messages

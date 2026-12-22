@@ -1,3 +1,13 @@
+import type { PracticeSelection } from "./practice";
+
+export interface WordScore {
+  word: string;
+  error: number | null;
+  wrong: boolean;
+  expected: string;
+  heard: string;
+}
+
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
@@ -5,6 +15,8 @@ export interface ChatMessage {
   audio_path?: string;
   /** British English pronunciation examples extracted from tutor replies. */
   examples?: string[];
+  /** Per-word pronunciation scores for spoken user turns. */
+  words?: WordScore[];
 }
 
 export interface ChatResponse {
@@ -69,9 +81,12 @@ export async function postTutorEndpoint<TResponse>(
 export function sendChatMessages(
   messages: ChatMessage[],
   sessionId: number | null,
+  selection?: PracticeSelection,
 ) {
   return postTutorEndpoint<ChatResponse>("/api/chat", {
     messages,
     session_id: sessionId ?? undefined,
+    topic: selection?.topic || undefined,
+    difficulty: selection?.difficulty || undefined,
   });
 }

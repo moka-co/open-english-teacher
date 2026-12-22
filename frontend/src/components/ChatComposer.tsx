@@ -1,3 +1,9 @@
+import {
+  DEFAULT_B2_THEMES,
+  DIFFICULTY_OPTIONS,
+  type Difficulty,
+  formatThemeLabel,
+} from "../api/practice";
 import { VoiceRecordButton } from "./VoiceRecordButton";
 
 interface ChatComposerProps {
@@ -7,7 +13,14 @@ interface ChatComposerProps {
   onChange: (value: string) => void;
   onSubmit: () => void;
   onToggleRecording: () => void;
+  themes?: readonly string[];
+  topic?: string;
+  difficulty?: Difficulty | "";
+  onTopicChange?: (topic: string) => void;
+  onDifficultyChange?: (difficulty: Difficulty | "") => void;
 }
+
+const noop = () => {};
 
 export function ChatComposer({
   value,
@@ -16,9 +29,52 @@ export function ChatComposer({
   onChange,
   onSubmit,
   onToggleRecording,
+  themes = DEFAULT_B2_THEMES,
+  topic = "",
+  difficulty = "",
+  onTopicChange = noop,
+  onDifficultyChange = noop,
 }: ChatComposerProps) {
   return (
     <div className="shrink-0 border-t border-slate-200 bg-white px-8 py-4">
+      <div className="mx-auto mb-2.5 flex max-w-3xl flex-wrap items-center gap-3">
+        <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+          <span>Topic</span>
+          <select
+            aria-label="Topic"
+            value={topic}
+            disabled={isLoading}
+            onChange={(event) => onTopicChange(event.target.value)}
+            className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <option value="">Automatic (from plan)</option>
+            {themes.map((item) => (
+              <option key={item} value={item}>
+                {formatThemeLabel(item)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+          <span>Difficulty</span>
+          <select
+            aria-label="Difficulty"
+            value={difficulty}
+            disabled={isLoading}
+            onChange={(event) =>
+              onDifficultyChange(event.target.value as Difficulty | "")
+            }
+            className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <option value="">Automatic (from plan)</option>
+            {DIFFICULTY_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <form
         onSubmit={(event) => {
           event.preventDefault();

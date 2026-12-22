@@ -79,6 +79,7 @@ def create_app(
             model_name=model_name,
             event_logger=event_logger,
             session_store=session_store,
+            settings=settings,
         )
     )
     application.include_router(create_events_router(event_logger=event_logger))
@@ -97,6 +98,7 @@ def create_app(
             speech_synthesizer=speech_synthesizer,
             practice_service=practice_service,
             word_store=word_store,
+            settings=settings,
         )
     )
     return application

@@ -10,13 +10,20 @@ from fastapi import APIRouter
 from fastapi.responses import FileResponse
 from langgraph.graph.state import CompiledStateGraph
 
-from open_english_teacher.api.errors import http_error, run_tutor_turn, to_langchain_messages
+from open_english_teacher.api.errors import (
+    format_selector_hint,
+    http_error,
+    resolve_selected_topic,
+    run_tutor_turn,
+    to_langchain_messages,
+)
 from open_english_teacher.api.schemas import (
     VoiceChatRequest,
     VoiceChatResponse,
     VoiceTranscribeRequest,
     VoiceTranscribeResponse,
 )
+from open_english_teacher.config import DEFAULT_SETTINGS, Settings
 from open_english_teacher.logging import EventLogger, UserActionEvent, WordPerformanceEvent
 from open_english_teacher.practice import PracticeService, is_attempt_on_sentence
 from open_english_teacher.prompts import load_prompt
@@ -84,6 +91,7 @@ def create_voice_router(
     speech_synthesizer: SpeechSynthesizer | None = None,
     practice_service: PracticeService | None = None,
     word_store: WordStore | None = None,
+    settings: Settings = DEFAULT_SETTINGS,
 ) -> APIRouter:
     """Create the router for multimodal voice chat endpoints."""
     router = APIRouter()
@@ -138,6 +146,7 @@ def create_voice_router(
     def voice_chat(request: VoiceChatRequest) -> VoiceChatResponse:
         """Decode, trim, store, and send spoken WAV audio to the tutor graph."""
         session_id = request.session_id
+        selected_topic = resolve_selected_topic(request.topic, settings)
         trimmed_wav = decode_recording(request.audio_base64)
         audio_path = save_audio_recording(trimmed_wav, data_dir=data_dir)
         active_sentence = (
@@ -193,6 +202,7 @@ def create_voice_router(
         voice_prompt = (
             f"{load_prompt('voice_turn', level='B2 First')}\n\n"
             f"{format_report(report, practice_note=practice_note)}"
+            f"{format_selector_hint(selected_topic, request.difficulty)}"
         )
         audio_message = build_audio_human_message(trimmed_wav, prompt_text=voice_prompt)
         event_logger.log_user_action(
@@ -213,12 +223,20 @@ def create_voice_router(
                 {"role": "user", "content": VOICE_MESSAGE_TEXT, "audio_path": audio_path},
             ],
             session_id=session_id,
+            topic=selected_topic,
+            difficulty=request.difficulty,
         )
         transcript, reply_text = split_transcript(reply_text)
 
         if session_id is not None:
             user_text = f"🎤 {transcript}" if transcript else VOICE_MESSAGE_TEXT
-            session_store.append_message(session_id, "user", user_text, audio_path=audio_path)
+            session_store.append_message(
+                session_id,
+                "user",
+                user_text,
+                audio_path=audio_path,
+                words=report.words or None,
+            )
             if reply_text:
                 session_store.append_message(session_id, "assistant", reply_text, examples=examples)
 

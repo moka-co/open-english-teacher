@@ -8,6 +8,12 @@ import {
   sendChatMessages,
 } from "./api/chat";
 import { logUserAction } from "./api/events";
+import {
+  DEFAULT_B2_THEMES,
+  type Difficulty,
+  type PracticeSelection,
+  fetchPracticeOptions,
+} from "./api/practice";
 import { sendVoiceChat, transcribeVoice } from "./api/voice";
 import {
   type ActiveSessionPayload,
@@ -56,6 +62,14 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<ChatErrorState | null>(null);
   const [activeModel, setActiveModel] = useState<string | null>(null);
+  const [themes, setThemes] = useState<readonly string[]>(DEFAULT_B2_THEMES);
+  const [selectedTopic, setSelectedTopic] = useState("");
+  const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty | "">("");
+
+  const practiceSelection: PracticeSelection = {
+    topic: selectedTopic || undefined,
+    difficulty: selectedDifficulty || undefined,
+  };
 
   function applySessionPayload(payload: ActiveSessionPayload) {
     if (!payload?.session || !Array.isArray(payload.messages)) {
@@ -77,6 +91,11 @@ export default function App() {
       .catch(() => {
         // Keep empty chat state if session endpoint is unreachable in isolated tests.
       });
+    void fetchPracticeOptions().then((loadedThemes) => {
+      if (!cancelled) {
+        setThemes(loadedThemes);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -128,13 +147,19 @@ export default function App() {
       .catch(() => {});
 
     try {
-      const data = await sendVoiceChat(wavBase64, messages, activeSessionId);
+      const data = await sendVoiceChat(
+        wavBase64,
+        messages,
+        activeSessionId,
+        practiceSelection,
+      );
       setActiveModel(data.model);
       setMessages([
         ...messages,
         {
           ...spoken(data.transcript || quickTranscript),
           audio_path: data.audio_path,
+          words: data.words?.length ? data.words : undefined,
         },
         tutorMessage(data),
       ]);
@@ -193,7 +218,11 @@ export default function App() {
     setIsLoading(true);
 
     try {
-      const data = await sendChatMessages(nextMessages, activeSessionId);
+      const data = await sendChatMessages(
+        nextMessages,
+        activeSessionId,
+        practiceSelection,
+      );
       setActiveModel(data.model);
       setMessages((prev) => [...prev, tutorMessage(data)]);
       refreshSessionList();
@@ -282,6 +311,25 @@ export default function App() {
               onChange={setInput}
               onSubmit={() => void submitMessage()}
               onToggleRecording={toggleRecording}
+              themes={themes}
+              topic={selectedTopic}
+              difficulty={selectedDifficulty}
+              onTopicChange={(next) => {
+                setSelectedTopic(next);
+                logUserAction(
+                  "practice_topic_selected",
+                  { topic: next || "auto" },
+                  activeSessionId,
+                );
+              }}
+              onDifficultyChange={(next) => {
+                setSelectedDifficulty(next);
+                logUserAction(
+                  "practice_difficulty_selected",
+                  { difficulty: next || "auto" },
+                  activeSessionId,
+                );
+              }}
             />
           </div>
         )}

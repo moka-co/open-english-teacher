@@ -2,6 +2,7 @@ import type { ChatErrorState, ChatMessage } from "../api/chat";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { PronunciationExamples } from "./PronunciationExamples";
 import { ReplayButton } from "./ReplayButton";
+import { ScoredWordsStrip } from "./ScoredWordsStrip";
 
 interface ChatThreadProps {
   messages: ChatMessage[];
@@ -55,6 +56,9 @@ export function ChatThread({
                     )}
                   </div>
                 </div>
+                {isUser && !!message.words?.length && (
+                  <ScoredWordsStrip words={message.words} />
+                )}
                 {!isUser && !!message.examples?.length && (
                   <PronunciationExamples
                     examples={message.examples}

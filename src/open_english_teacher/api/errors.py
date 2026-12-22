@@ -11,8 +11,10 @@ from langgraph.graph.state import CompiledStateGraph
 
 from open_english_teacher.agent import bind_session_id
 from open_english_teacher.api.schemas import ChatMessageInput
+from open_english_teacher.config import Difficulty, Settings
 from open_english_teacher.llm import OpenRouterConfigError
 from open_english_teacher.logging import AgentCallEvent, EventLogger
+from open_english_teacher.practice import resolve_topic
 from open_english_teacher.voice.examples import split_examples
 
 
@@ -58,6 +60,28 @@ def chat_http_error(exc: Exception) -> HTTPException:
     return http_error(502, f"Failed to reach OpenRouter: {exc}", tip)
 
 
+def resolve_selected_topic(topic: str | None, settings: Settings) -> str | None:
+    """Validate an optional user-selected B2 theme, raising HTTP 400 on unknown themes."""
+    if topic is None:
+        return None
+    try:
+        return resolve_topic(topic, settings.load_themes())
+    except ValueError as exc:
+        raise http_error(400, str(exc), "Choose one of the B2 First themes or Automatic.") from exc
+
+
+def format_selector_hint(topic: str | None, difficulty: Difficulty | None) -> str:
+    """Format an optional prompt hint for user-selected topic and difficulty."""
+    parts: list[str] = []
+    if topic is not None:
+        parts.append(f"topic: {topic}")
+    if difficulty is not None:
+        parts.append(f"difficulty: {difficulty}")
+    if not parts:
+        return ""
+    return f"\n\n[Selected exercise preferences — {', '.join(parts)}]"
+
+
 def run_tutor_turn(
     messages: list[AnyMessage],
     *,
@@ -66,11 +90,13 @@ def run_tutor_turn(
     model_name: str,
     logged_messages: list[dict[str, Any]],
     session_id: int | None = None,
+    topic: str | None = None,
+    difficulty: Difficulty | None = None,
 ) -> tuple[str, list[str] | None]:
     """Ask the tutor, log the call, and return its reply and any pronunciation examples."""
     start = perf_counter()
     try:
-        with bind_session_id(session_id):
+        with bind_session_id(session_id, topic=topic, difficulty=difficulty):
             reply = get_graph().invoke({"messages": messages})["messages"][-1]
     except Exception as exc:
         raise chat_http_error(exc) from exc

@@ -6,8 +6,14 @@ from fastapi import APIRouter
 from langchain_core.messages import HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 
-from open_english_teacher.api.errors import run_tutor_turn, to_langchain_messages
-from open_english_teacher.api.schemas import ChatRequest, ChatResponse
+from open_english_teacher.api.errors import (
+    format_selector_hint,
+    resolve_selected_topic,
+    run_tutor_turn,
+    to_langchain_messages,
+)
+from open_english_teacher.api.schemas import ChatRequest, ChatResponse, PracticeOptionsResponse
+from open_english_teacher.config import DEFAULT_SETTINGS, Settings
 from open_english_teacher.logging import EventLogger, UserActionEvent
 from open_english_teacher.sessions import SessionStore
 
@@ -23,9 +29,18 @@ def create_chat_router(
     model_name: str,
     event_logger: EventLogger,
     session_store: SessionStore,
+    settings: Settings = DEFAULT_SETTINGS,
 ) -> APIRouter:
     """Create the router for tutor chat and session-start endpoints."""
     router = APIRouter()
+
+    @router.get("/api/practice/options")
+    def practice_options() -> PracticeOptionsResponse:
+        """Return available B2 First themes and difficulty levels."""
+        return PracticeOptionsResponse(
+            themes=list(settings.load_themes()),
+            difficulties=["easy", "medium", "hard"],
+        )
 
     @router.post("/api/session/start", response_model_exclude_none=True)
     def start_session() -> ChatResponse:
@@ -44,6 +59,7 @@ def create_chat_router(
     def chat(request: ChatRequest) -> ChatResponse:
         """Run a conversation turn through the LangGraph tutor."""
         session_id = request.session_id
+        selected_topic = resolve_selected_topic(request.topic, settings)
         event_logger.log_user_action(
             UserActionEvent(
                 action="chat_message_sent",
@@ -51,13 +67,21 @@ def create_chat_router(
                 metadata={"message_count": len(request.messages)},
             )
         )
+        lc_messages = to_langchain_messages(request.messages)
+        if (selected_topic is not None or request.difficulty is not None) and isinstance(
+            lc_messages[-1], HumanMessage
+        ):
+            hint = format_selector_hint(selected_topic, request.difficulty)
+            lc_messages[-1] = HumanMessage(content=f"{lc_messages[-1].content}{hint}")
         reply_text, examples = run_tutor_turn(
-            to_langchain_messages(request.messages),
+            lc_messages,
             get_graph=get_graph,
             event_logger=event_logger,
             model_name=model_name,
             logged_messages=[item.model_dump() for item in request.messages],
             session_id=session_id,
+            topic=selected_topic,
+            difficulty=request.difficulty,
         )
 
         if session_id is not None:

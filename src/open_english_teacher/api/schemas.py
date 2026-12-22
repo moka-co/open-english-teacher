@@ -10,6 +10,7 @@ from pydantic import (
     model_serializer,
 )
 
+from open_english_teacher.config import Difficulty
 from open_english_teacher.pronunciation.models import WordScore
 
 
@@ -25,6 +26,15 @@ class ChatRequest(BaseModel):
 
     messages: list[ChatMessageInput] = Field(min_length=1)
     session_id: int | None = None
+    topic: str | None = None
+    difficulty: Difficulty | None = None
+
+
+class PracticeOptionsResponse(BaseModel):
+    """Available B2 themes and difficulty levels for the practice screen."""
+
+    themes: list[str]
+    difficulties: list[Difficulty]
 
 
 class ChatResponse(BaseModel):
@@ -64,6 +74,8 @@ class VoiceChatRequest(BaseModel):
     audio_base64: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     messages: list[ChatMessageInput] = Field(default_factory=list)
     session_id: int | None = None
+    topic: str | None = None
+    difficulty: Difficulty | None = None
 
 
 class VoiceTranscribeRequest(BaseModel):

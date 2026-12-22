@@ -669,3 +669,146 @@ test("test_app_when_chat_or_voice_response_contains_examples_displays_playable_e
     screen.getByRole("button", { name: "Pronounce word: check" }),
   ).toBeVisible();
 });
+
+
+test("test_practice_screen_when_topic_and_difficulty_selected_sends_preferences_with_chat", async () => {
+  // Arrange
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url === "/api/practice/options") {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          themes: ["travel and holidays", "sport"],
+          difficulties: ["easy", "medium", "hard"],
+        }),
+      } as Response;
+    }
+    if (url === "/api/chat") {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ reply: "Try this sport sentence.", model: "fake", session_id: null }),
+      } as Response;
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+    } as Response;
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  // Act
+  fireEvent.change(await screen.findByLabelText("Topic"), {
+    target: { value: "sport" },
+  });
+  fireEvent.change(screen.getByLabelText("Difficulty"), {
+    target: { value: "hard" },
+  });
+  fireEvent.change(screen.getByLabelText("Message"), {
+    target: { value: "Give me a sentence" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+
+  // Assert
+  await waitFor(() => {
+    const chatCall = fetchMock.mock.calls.find(([url]) => String(url) === "/api/chat");
+    expect(chatCall).toBeDefined();
+    const body = JSON.parse(
+      String((chatCall as unknown as [RequestInfo | URL, RequestInit?])[1]?.body),
+    );
+    expect(body.topic).toBe("sport");
+    expect(body.difficulty).toBe("hard");
+  });
+});
+
+
+test("test_voice_chat_when_response_includes_wrong_words_renders_soft_red_highlighting", async () => {
+  // Arrange
+  const stopRecording = vi.fn();
+  const startRecording = vi.fn();
+  vi.stubGlobal("navigator", {
+    mediaDevices: {
+      getUserMedia: vi.fn().mockResolvedValue({
+        getTracks: () => [{ stop: stopRecording }],
+      }),
+    },
+  });
+  class FakeAudioContext {
+    sampleRate = 16000;
+    createMediaStreamSource() {
+      return { connect: vi.fn(), disconnect: vi.fn() };
+    }
+    createScriptProcessor() {
+      const processor = {
+        connect: () => {
+          queueMicrotask(() => {
+            processor.onaudioprocess?.({
+              inputBuffer: {
+                getChannelData: () => new Float32Array([0.1, -0.1, 0.2, -0.2]),
+              },
+            });
+          });
+        },
+        disconnect: vi.fn(),
+        onaudioprocess: null as ((event: unknown) => void) | null,
+      };
+      return processor;
+    }
+    close = vi.fn();
+    destination = {};
+  }
+  vi.stubGlobal("AudioContext", FakeAudioContext);
+  startRecording.mockReturnValue(undefined);
+
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url === "/api/voice/chat") {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          reply: "Watch the vowel in ship.",
+          transcript: "Ship is big",
+          audio_path: "data/audio/1.wav",
+          model: "fake",
+          pronunciation_status: "checked",
+          words: [
+            { word: "Ship", error: 0.8, wrong: true, expected: "ʃɪp", heard: "ʃiːp" },
+            { word: "is", error: 0.0, wrong: false, expected: "ɪz", heard: "ɪz" },
+            { word: "big", error: 0.0, wrong: false, expected: "bɪɡ", heard: "bɪɡ" },
+          ],
+        }),
+      } as Response;
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+    } as Response;
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const { container } = render(<App />);
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: "Stop recording" })).toBeVisible();
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
+
+  // Assert
+  await waitFor(() => {
+    const wrongEl = container.querySelector('[data-word-wrong="true"]');
+    expect(wrongEl).not.toBeNull();
+    expect(wrongEl?.textContent).toBe("Ship");
+    expect(wrongEl?.className).toContain("bg-red-100");
+    expect(wrongEl?.className).toContain("text-red-700");
+  });
+  const bigEl = screen.getByText("big");
+  expect(bigEl.getAttribute("data-word-wrong")).toBeNull();
+  expect(bigEl.className).not.toContain("red");
+});

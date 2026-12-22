@@ -10,16 +10,29 @@ from open_english_teacher.config import Difficulty
 from open_english_teacher.practice.service import PracticeService
 
 _CURRENT_SESSION_ID: ContextVar[int | None] = ContextVar("current_session_id", default=None)
+_PREFERRED_TOPIC: ContextVar[str | None] = ContextVar("preferred_topic", default=None)
+_PREFERRED_DIFFICULTY: ContextVar[Difficulty | None] = ContextVar(
+    "preferred_difficulty", default=None
+)
 
 
 @contextmanager
-def bind_session_id(session_id: int | None) -> Iterator[None]:
-    """Bind the active session_id for LangGraph tool calls in the current context."""
-    token = _CURRENT_SESSION_ID.set(session_id)
+def bind_session_id(
+    session_id: int | None,
+    *,
+    topic: str | None = None,
+    difficulty: Difficulty | None = None,
+) -> Iterator[None]:
+    """Bind the active session_id and selector preferences for LangGraph tool calls."""
+    session_token = _CURRENT_SESSION_ID.set(session_id)
+    topic_token = _PREFERRED_TOPIC.set(topic)
+    difficulty_token = _PREFERRED_DIFFICULTY.set(difficulty)
     try:
         yield
     finally:
-        _CURRENT_SESSION_ID.reset(token)
+        _PREFERRED_DIFFICULTY.reset(difficulty_token)
+        _PREFERRED_TOPIC.reset(topic_token)
+        _CURRENT_SESSION_ID.reset(session_token)
 
 
 def create_generate_exercise_phrase_tool(
@@ -41,10 +54,12 @@ def create_generate_exercise_phrase_tool(
         `topic` (one of the B2 themes) if requested; omit either to let the study plan choose.
         """
         try:
+            effective_topic = _PREFERRED_TOPIC.get() or topic
+            effective_difficulty = _PREFERRED_DIFFICULTY.get() or difficulty
             record = practice_service.generate_and_save_sentence(
                 session_id=_CURRENT_SESSION_ID.get(),
-                topic=topic,
-                difficulty=difficulty,
+                topic=effective_topic,
+                difficulty=effective_difficulty,
                 level=level,
             )
         except ValueError as exc:

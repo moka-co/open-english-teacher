@@ -1,19 +1,30 @@
-import { type ChatMessage, type ChatResponse, postTutorEndpoint } from "./chat";
+import {
+  type ChatMessage,
+  type ChatResponse,
+  type WordScore,
+  postTutorEndpoint,
+} from "./chat";
+import type { PracticeSelection } from "./practice";
 
-interface VoiceChatResponse extends ChatResponse {
+export interface VoiceChatResponse extends ChatResponse {
   transcript?: string | null;
   audio_path: string;
+  pronunciation_status?: "checked" | "no_english" | "unavailable";
+  words?: WordScore[];
 }
 
 export function sendVoiceChat(
   audioBase64: string,
   messages: ChatMessage[],
   sessionId: number | null,
+  selection?: PracticeSelection,
 ) {
   return postTutorEndpoint<VoiceChatResponse>("/api/voice/chat", {
     audio_base64: audioBase64,
     messages,
     session_id: sessionId ?? undefined,
+    topic: selection?.topic || undefined,
+    difficulty: selection?.difficulty || undefined,
   });
 }
 

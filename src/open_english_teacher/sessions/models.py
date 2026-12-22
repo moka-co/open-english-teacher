@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
 
+from open_english_teacher.pronunciation.models import WordScore
+
 
 class SessionRecord(BaseModel):
     """Row from the SQLite `sessions` table."""
@@ -38,6 +40,7 @@ class SessionMessageItem(BaseModel):
     content: str
     audio_path: str | None = None
     examples: list[str] | None = None
+    words: list[WordScore] | None = None
 
     @model_serializer(mode="wrap")
     def _omit_missing_optional_fields(
