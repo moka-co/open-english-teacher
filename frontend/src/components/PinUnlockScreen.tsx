@@ -3,9 +3,13 @@ import { resetPinWithEnv, unlockAuth, type AuthUnlockResult } from "../api/auth"
 
 interface PinUnlockScreenProps {
   onUnlock: (result: AuthUnlockResult) => void;
+  resetPinConfigured?: boolean;
 }
 
-export function PinUnlockScreen({ onUnlock }: PinUnlockScreenProps) {
+export function PinUnlockScreen({
+  onUnlock,
+  resetPinConfigured = false,
+}: PinUnlockScreenProps) {
   const [pin, setPin] = useState("");
   const [resetMode, setResetMode] = useState(false);
   const [resetPinInput, setResetPinInput] = useState("");
@@ -64,6 +68,12 @@ export function PinUnlockScreen({ onUnlock }: PinUnlockScreenProps) {
             className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
           >
             {error}
+          </div>
+        )}
+
+        {resetPinConfigured && (
+          <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-700">
+            RESET_PIN is configured in .env. You can unlock with it or use Forgot PIN? below.
           </div>
         )}
 

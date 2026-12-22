@@ -5,10 +5,12 @@ import os
 from pathlib import Path
 from typing import Literal
 
+from dotenv import load_dotenv
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Difficulty = Literal["easy", "medium", "hard"]
 NativeLanguage = Literal["unspecified", "italian", "generic"]
+DEFAULT_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 
 ITALIAN_SPEAKER_ERRORS: tuple[str, ...] = (
     "/ɪ/ vs /iː/ vowel contrast (*ship* vs *sheep*, *live* vs *leave*)",
@@ -121,8 +123,14 @@ DEFAULT_DIFFICULTY_SPLIT = DifficultySplit()
 DEFAULT_SETTINGS = Settings()
 
 
-def get_reset_pin(settings: Settings = DEFAULT_SETTINGS) -> str | None:
-    """Return the configured RESET_PIN from settings or environment, or None."""
-    raw = settings.reset_pin if settings.reset_pin is not None else os.getenv("RESET_PIN", "")
-    cleaned = raw.strip()
-    return cleaned or None
+def get_reset_pin(
+    settings: Settings = DEFAULT_SETTINGS,
+    *,
+    env_path: Path | None = DEFAULT_ENV_PATH,
+) -> str | None:
+    """Return the configured RESET_PIN from settings, environment, or .env, or None."""
+    if settings.reset_pin is not None:
+        return settings.reset_pin.strip() or None
+    if env_path is not None:
+        load_dotenv(dotenv_path=env_path, override=False)
+    return os.getenv("RESET_PIN", "").strip() or None

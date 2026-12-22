@@ -32,7 +32,7 @@ export interface ChatErrorState {
 }
 
 export class ChatApiError extends Error {
-  constructor(message: string, public tip?: string) {
+  constructor(message: string, public tip?: string, public status?: number) {
     super(message);
     this.name = "ChatApiError";
   }
@@ -72,7 +72,7 @@ export async function postTutorEndpoint<TResponse>(
     } catch {
       // Keep fallback message and tip when error response is not valid JSON.
     }
-    throw new ChatApiError(message, tip);
+    throw new ChatApiError(message, tip, response.status);
   }
 
   return (await response.json()) as TResponse;

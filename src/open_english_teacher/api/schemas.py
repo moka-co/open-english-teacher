@@ -10,7 +10,7 @@ from pydantic import (
     model_serializer,
 )
 
-from open_english_teacher.config import Difficulty
+from open_english_teacher.config import Difficulty, NativeLanguage
 from open_english_teacher.pronunciation.models import WordScore
 
 
@@ -224,7 +224,7 @@ class AuthStatusResponse(BaseModel):
 
     registered: bool
     unlocked: bool
-    native_language: Literal["unspecified", "italian", "generic"]
+    native_language: NativeLanguage
     keep_data: bool
     reset_pin_configured: bool
 
@@ -259,12 +259,12 @@ class AuthUnlockResponse(AuthStatusResponse):
 class UserSettingsResponse(BaseModel):
     """Response payload for GET/PATCH /api/user/settings."""
 
-    native_language: Literal["unspecified", "italian", "generic"]
+    native_language: NativeLanguage
     keep_data: bool
 
 
 class UserSettingsUpdateRequest(BaseModel):
     """Request payload for PATCH /api/user/settings."""
 
-    native_language: Literal["unspecified", "italian", "generic"] | None = None
+    native_language: NativeLanguage | None = None
     keep_data: bool | None = None

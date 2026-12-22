@@ -34,6 +34,22 @@ function extractApiError(data: unknown, fallback: string): string {
   return fallback;
 }
 
+async function requestJson<T>(url: string, fallback: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    credentials: "include",
+    ...init,
+    headers: {
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers,
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(extractApiError(data, fallback));
+  }
+  return data as T;
+}
+
 export async function fetchAuthStatus(): Promise<AuthStatus | null> {
   try {
     const res = await fetch("/api/auth/status", { credentials: "include" });
@@ -50,66 +66,30 @@ export async function fetchAuthStatus(): Promise<AuthStatus | null> {
   }
 }
 
-export async function setupAuth(payload: {
+export const setupAuth = (payload: {
   pin: string;
   native_language: "italian" | "generic";
   keep_data: boolean;
-}): Promise<AuthStatus> {
-  const res = await fetch("/api/auth/setup", {
+}) =>
+  requestJson<AuthStatus>("/api/auth/setup", "Could not complete setup.", {
     method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(extractApiError(data, "Could not complete setup."));
-  }
-  return data as AuthStatus;
-}
 
-export async function unlockAuth(pin: string): Promise<AuthUnlockResult> {
-  const res = await fetch("/api/auth/unlock", {
+export const unlockAuth = (pin: string) =>
+  requestJson<AuthUnlockResult>("/api/auth/unlock", "Incorrect PIN.", {
     method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ pin }),
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(extractApiError(data, "Incorrect PIN."));
-  }
-  return data as AuthUnlockResult;
-}
 
-export async function resetPinWithEnv(payload: {
-  reset_pin: string;
-  new_pin: string;
-}): Promise<AuthUnlockResult> {
-  const res = await fetch("/api/auth/reset-pin", {
+export const resetPinWithEnv = (payload: { reset_pin: string; new_pin: string }) =>
+  requestJson<AuthUnlockResult>("/api/auth/reset-pin", "Could not reset PIN.", {
     method: "POST",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(extractApiError(data, "Could not reset PIN."));
-  }
-  return data as AuthUnlockResult;
-}
 
-export async function lockAuth(): Promise<AuthStatus> {
-  const res = await fetch("/api/auth/lock", {
-    method: "POST",
-    credentials: "include",
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(extractApiError(data, "Could not lock app."));
-  }
-  return data as AuthStatus;
-}
+export const lockAuth = () =>
+  requestJson<AuthStatus>("/api/auth/lock", "Could not lock app.", { method: "POST" });
 
 export async function fetchUserSettings(): Promise<UserSettings | null> {
   try {
@@ -127,30 +107,15 @@ export async function fetchUserSettings(): Promise<UserSettings | null> {
   }
 }
 
-export async function updateUserSettings(
-  payload: Partial<UserSettings>
-): Promise<UserSettings> {
-  const res = await fetch("/api/user/settings", {
+export const updateUserSettings = (payload: Partial<UserSettings>) =>
+  requestJson<UserSettings>("/api/user/settings", "Could not update settings.", {
     method: "PATCH",
-    credentials: "include",
-    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(extractApiError(data, "Could not update settings."));
-  }
-  return data as UserSettings;
-}
 
-export async function deleteAllPersonalData(): Promise<ActiveSessionPayload> {
-  const res = await fetch("/api/user/delete-data", {
-    method: "POST",
-    credentials: "include",
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(extractApiError(data, "Could not delete personal data."));
-  }
-  return data as ActiveSessionPayload;
-}
+export const deleteAllPersonalData = () =>
+  requestJson<ActiveSessionPayload>(
+    "/api/user/delete-data",
+    "Could not delete personal data.",
+    { method: "POST" },
+  );

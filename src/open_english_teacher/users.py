@@ -4,7 +4,6 @@ import hashlib
 import hmac
 import secrets
 import sqlite3
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -12,13 +11,10 @@ from pydantic import BaseModel
 
 from open_english_teacher.config import NativeLanguage
 from open_english_teacher.db import init_db
+from open_english_teacher.logging.events import utc_now_iso
 
 _PBKDF2_ITERATIONS = 200_000
 _HASH_PREFIX = "pbkdf2_sha256"
-
-
-def _utc_now_iso() -> str:
-    return datetime.now(UTC).isoformat()
 
 
 def validate_pin(pin: str) -> str:
@@ -44,28 +40,23 @@ def hash_pin(pin: str) -> str:
 
 def verify_pin(pin: str, pin_hash: str) -> bool:
     """Verify a candidate PIN against a stored PBKDF2-HMAC-SHA256 hash."""
-    if not pin_hash:
-        return False
-    parts = pin_hash.split("$")
-    if len(parts) != 4:
-        return False
-    prefix, iterations_str, salt, expected_hex = parts
-    if prefix != _HASH_PREFIX:
+    parts = pin_hash.split("$") if pin_hash else []
+    if len(parts) != 4 or parts[0] != _HASH_PREFIX:
         return False
     try:
-        iterations = int(iterations_str)
+        iterations = int(parts[1])
     except ValueError:
         return False
-    if iterations <= 0 or not salt or not expected_hex:
+    if iterations <= 0 or not parts[2] or not parts[3]:
         return False
 
     candidate_hex = hashlib.pbkdf2_hmac(
         "sha256",
         pin.strip().encode("utf-8"),
-        salt.encode("utf-8"),
+        parts[2].encode("utf-8"),
         iterations,
     ).hex()
-    return hmac.compare_digest(candidate_hex, expected_hex)
+    return hmac.compare_digest(candidate_hex, parts[3])
 
 
 class UserRecord(BaseModel):
@@ -102,33 +93,24 @@ class UserStore:
         return conn
 
     @staticmethod
-    def _row_to_record(row: sqlite3.Row) -> UserRecord:
-        return UserRecord(
-            id=int(row["id"]),
-            pin_hash=str(row["pin_hash"]),
-            native_language=row["native_language"],
-            plan_path=row["plan_path"],
-            keep_data=int(row["keep_data"]),
-            created_at=str(row["created_at"]),
-        )
+    def _fetch_user(conn: sqlite3.Connection, user_id: int) -> UserRecord:
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        return UserRecord(**row)
 
     def get_or_create_user(self) -> UserRecord:
         """Fetch the single user row, or create an unregistered default row."""
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM users ORDER BY id ASC LIMIT 1").fetchone()
             if row is not None:
-                return self._row_to_record(row)
-            now = _utc_now_iso()
+                return UserRecord(**row)
             cursor = conn.execute(
                 """
                 INSERT INTO users (pin_hash, native_language, plan_path, keep_data, created_at)
                 VALUES (?, ?, ?, ?, ?)
                 """,
-                ("", "unspecified", "plans/b2_themes.json", 1, now),
+                ("", "unspecified", "plans/b2_themes.json", 1, utc_now_iso()),
             )
-            user_id = int(cursor.lastrowid)
-            created = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-            return self._row_to_record(created)
+            return self._fetch_user(conn, int(cursor.lastrowid))
 
     def setup_user(
         self,
@@ -143,7 +125,6 @@ class UserStore:
         if user.is_registered:
             raise ValueError("User is already registered.")
         pin_hash = hash_pin(pin)
-        keep_int = 1 if keep_data else 0
         with self._connect() as conn:
             conn.execute(
                 """
@@ -151,10 +132,9 @@ class UserStore:
                 SET pin_hash = ?, native_language = ?, plan_path = ?, keep_data = ?
                 WHERE id = ?
                 """,
-                (pin_hash, native_language, plan_path, keep_int, user.id),
+                (pin_hash, native_language, plan_path, int(keep_data), user.id),
             )
-            row = conn.execute("SELECT * FROM users WHERE id = ?", (user.id,)).fetchone()
-            return self._row_to_record(row)
+            return self._fetch_user(conn, user.id)
 
     def unlock_or_reset_with_pin(
         self,
@@ -176,10 +156,7 @@ class UserStore:
         ):
             new_hash = hash_pin(cleaned)
             with self._connect() as conn:
-                conn.execute(
-                    "UPDATE users SET pin_hash = ? WHERE id = ?",
-                    (new_hash, user.id),
-                )
+                conn.execute("UPDATE users SET pin_hash = ? WHERE id = ?", (new_hash, user.id))
             return (True, True)
         return (False, False)
 
@@ -198,12 +175,8 @@ class UserStore:
         user = self.get_or_create_user()
         new_hash = hash_pin(new_pin)
         with self._connect() as conn:
-            conn.execute(
-                "UPDATE users SET pin_hash = ? WHERE id = ?",
-                (new_hash, user.id),
-            )
-            row = conn.execute("SELECT * FROM users WHERE id = ?", (user.id,)).fetchone()
-            return self._row_to_record(row)
+            conn.execute("UPDATE users SET pin_hash = ? WHERE id = ?", (new_hash, user.id))
+            return self._fetch_user(conn, user.id)
 
     def update_preferences(
         self,
@@ -213,15 +186,14 @@ class UserStore:
     ) -> UserRecord:
         """Update keep_data and/or native_language on the single user row."""
         user = self.get_or_create_user()
-        new_keep = (1 if keep_data else 0) if keep_data is not None else user.keep_data
+        new_keep = int(keep_data) if keep_data is not None else user.keep_data
         new_lang = native_language if native_language is not None else user.native_language
         with self._connect() as conn:
             conn.execute(
                 "UPDATE users SET keep_data = ?, native_language = ? WHERE id = ?",
                 (new_keep, new_lang, user.id),
             )
-            row = conn.execute("SELECT * FROM users WHERE id = ?", (user.id,)).fetchone()
-            return self._row_to_record(row)
+            return self._fetch_user(conn, user.id)
 
 
 class AuthSessionManager:
@@ -236,9 +208,7 @@ class AuthSessionManager:
         return token
 
     def is_valid(self, token: str | None) -> bool:
-        if not token:
-            return False
-        return token in self._tokens
+        return bool(token and token in self._tokens)
 
     def revoke(self, token: str | None) -> None:
         if token:

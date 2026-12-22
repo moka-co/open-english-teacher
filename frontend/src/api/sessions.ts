@@ -30,6 +30,7 @@ async function requestSession(
     throw new ChatApiError(
       `Failed to update conversations (HTTP ${response.status}).`,
       "Check the backend server logs and try again.",
+      response.status,
     );
   }
 

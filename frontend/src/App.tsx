@@ -139,6 +139,13 @@ export default function App() {
   }, []);
 
   function applyApiError(err: unknown) {
+    if (err instanceof ChatApiError && err.status === 401) {
+      void fetchAuthStatus().then((status) => {
+        if (status) {
+          setAuthStatus(status);
+        }
+      });
+    }
     setError(
       err instanceof ChatApiError
         ? err
@@ -306,6 +313,7 @@ export default function App() {
   if (authStatus && !authStatus.unlocked) {
     return (
       <PinUnlockScreen
+        resetPinConfigured={authStatus.reset_pin_configured}
         onUnlock={(status) => {
           setAuthStatus(status);
           loadInitialData();

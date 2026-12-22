@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -15,6 +16,7 @@ from open_english_teacher.sessions.models import (
     SessionRecord,
     SessionSummaryItem,
 )
+from open_english_teacher.users import UserStore
 
 
 def default_title(started_at: str) -> str:
@@ -32,22 +34,13 @@ class SessionStore:
         self.sessions_dir = self.data_dir / "sessions"
         init_db(self.db_path)
         self.sessions_dir.mkdir(parents=True, exist_ok=True)
-        self._ensure_default_user()
+        UserStore(self.data_dir).get_or_create_user()
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON;")
         return conn
-
-    def _ensure_default_user(self) -> None:
-        with self._connect() as conn:
-            row = conn.execute("SELECT id FROM users ORDER BY id ASC LIMIT 1").fetchone()
-            if row is None:
-                conn.execute(
-                    "INSERT INTO users (pin_hash, native_language, created_at) VALUES (?, ?, ?)",
-                    ("", "unspecified", utc_now_iso()),
-                )
 
     def _session_file(self, session_id: int) -> Path:
         return self.sessions_dir / f"session_{session_id}.jsonl"
@@ -83,27 +76,35 @@ class SessionStore:
             return
         candidate = Path(audio_path)
         if not candidate.is_absolute():
-            # Handle both "audio/foo.wav" (relative to data_dir) and "data/audio/foo.wav".
-            if candidate.parts and candidate.parts[0] == "data" and self.data_dir.name != "data":
-                candidate = self.data_dir / Path(*candidate.parts[1:])
-            elif candidate.parts and candidate.parts[0] == "data":
-                candidate = self.data_dir.parent / candidate
-            else:
-                candidate = self.data_dir / candidate
+            rel = Path(*candidate.parts[1:]) if candidate.parts[:1] == ("data",) else candidate
+            candidate = self.data_dir / rel
         try:
             resolved = candidate.resolve()
-            data_root = self.data_dir.resolve()
-            if data_root in resolved.parents and resolved.is_file():
+            if resolved.is_relative_to(self.data_dir.resolve()) and resolved.is_file():
                 resolved.unlink(missing_ok=True)
         except OSError:
             pass
 
     def _unlink_all_audio_wavs(self) -> None:
         audio_dir = self.data_dir / "audio"
-        if not audio_dir.is_dir():
+        if audio_dir.is_dir():
+            for wav in audio_dir.glob("*.wav"):
+                wav.unlink(missing_ok=True)
+
+    @staticmethod
+    def _rewrite_jsonl(
+        path: Path, transform: Callable[[dict[str, Any]], dict[str, Any] | None]
+    ) -> None:
+        if not path.is_file():
             return
-        for wav in audio_dir.glob("*.wav"):
-            wav.unlink(missing_ok=True)
+        kept: list[str] = []
+        for raw_line in path.read_text(encoding="utf-8").split("\n"):
+            if not raw_line.strip():
+                continue
+            updated = transform(json.loads(raw_line))
+            if updated is not None:
+                kept.append(json.dumps(updated, ensure_ascii=False))
+        path.write_text("\n".join(kept) + ("\n" if kept else ""), encoding="utf-8")
 
     def purge_ended_session_personal_data(
         self,
@@ -113,44 +114,31 @@ class SessionStore:
     ) -> None:
         """Remove transcripts, audio, and personal log payloads for an ended session."""
         for event in self._read_session_events(session_id):
-            audio_val = event.get("audio_path")
-            if isinstance(audio_val, str):
+            if isinstance(audio_val := event.get("audio_path"), str):
                 self._unlink_audio_path(audio_val)
 
         logs_dir = self.data_dir / "logs"
-        word_perf_path = logs_dir / "word_performance.jsonl"
-        if word_perf_path.is_file():
-            kept_lines: list[str] = []
-            for raw_line in word_perf_path.read_text(encoding="utf-8").split("\n"):
-                if not raw_line.strip():
-                    continue
-                entry = json.loads(raw_line)
-                if entry.get("session_id") == session_id:
-                    audio_val = entry.get("audio_path")
-                    if isinstance(audio_val, str):
-                        self._unlink_audio_path(audio_val)
-                    entry["sentence"] = ""
-                    entry["audio_path"] = None
-                kept_lines.append(json.dumps(entry, ensure_ascii=False))
-            word_perf_path.write_text(
-                "\n".join(kept_lines) + ("\n" if kept_lines else ""),
-                encoding="utf-8",
-            )
 
-        agent_calls_path = logs_dir / "agent_calls.jsonl"
-        if agent_calls_path.is_file():
-            kept_calls: list[str] = []
-            for raw_line in agent_calls_path.read_text(encoding="utf-8").split("\n"):
-                if not raw_line.strip():
-                    continue
-                entry = json.loads(raw_line)
-                if entry.get("session_id") != session_id:
-                    kept_calls.append(json.dumps(entry, ensure_ascii=False))
-            agent_calls_path.write_text(
-                "\n".join(kept_calls) + ("\n" if kept_calls else ""),
-                encoding="utf-8",
-            )
+        def _scrub_word_perf(entry: dict[str, Any]) -> dict[str, Any]:
+            if entry.get("session_id") == session_id:
+                if isinstance(audio_val := entry.get("audio_path"), str):
+                    self._unlink_audio_path(audio_val)
+                entry["sentence"] = ""
+                entry["word_scores"] = {}
+                entry["audio_path"] = None
+            return entry
 
+        def _scrub_user_action(entry: dict[str, Any]) -> dict[str, Any]:
+            if entry.get("session_id") == session_id and isinstance(entry.get("metadata"), dict):
+                entry["metadata"].pop("audio_path", None)
+            return entry
+
+        self._rewrite_jsonl(logs_dir / "word_performance.jsonl", _scrub_word_perf)
+        self._rewrite_jsonl(logs_dir / "user_actions.jsonl", _scrub_user_action)
+        self._rewrite_jsonl(
+            logs_dir / "agent_calls.jsonl",
+            lambda entry: None if entry.get("session_id") == session_id else entry,
+        )
         self._session_file(session_id).unlink(missing_ok=True)
 
         if unlink_all_audio_if_no_open:
@@ -164,14 +152,17 @@ class SessionStore:
         now = utc_now_iso()
         # `IS NOT` also matches every id when there is nothing to exclude (NULL).
         open_rows = conn.execute(
-            "SELECT id FROM sessions WHERE ended_at IS NULL AND id IS NOT ?", (exclude_id,)
+            "SELECT id, minutes_active FROM sessions WHERE ended_at IS NULL AND id IS NOT ?",
+            (exclude_id,),
         ).fetchall()
         closed_ids: list[int] = []
         for row in open_rows:
             sid = int(row["id"])
+            prior = float(row["minutes_active"] or 0.0)
+            total_minutes = round(prior + self._compute_session_minutes(sid), 2)
             conn.execute(
                 "UPDATE sessions SET ended_at = ?, minutes_active = ? WHERE id = ?",
-                (now, self._compute_session_minutes(sid), sid),
+                (now, total_minutes, sid),
             )
             closed_ids.append(sid)
 
@@ -332,7 +323,13 @@ class SessionStore:
             if target is None:
                 raise KeyError(f"Session {session_id} not found")
             self._close_open_sessions(conn, exclude_id=session_id)
-            conn.execute("UPDATE sessions SET ended_at = NULL WHERE id = ?", (session_id,))
+            if self._session_file(session_id).is_file():
+                conn.execute(
+                    "UPDATE sessions SET ended_at = NULL, minutes_active = NULL WHERE id = ?",
+                    (session_id,),
+                )
+            else:
+                conn.execute("UPDATE sessions SET ended_at = NULL WHERE id = ?", (session_id,))
             updated = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
             return SessionRecord(**updated)
 
@@ -343,7 +340,10 @@ class SessionStore:
             return self._create_open_session(conn)
 
     def delete_session(self, session_id: int) -> SessionRecord:
-        """Delete a single session's transcript file and SQLite row, returning an active session."""
+        """Delete a single session's transcript, audio, and SQLite row."""
+        for event in self._read_session_events(session_id):
+            if isinstance(audio_val := event.get("audio_path"), str):
+                self._unlink_audio_path(audio_val)
         self._session_file(session_id).unlink(missing_ok=True)
         with self._connect() as conn:
             conn.execute("DELETE FROM sentences WHERE session_id = ?", (session_id,))
@@ -351,7 +351,8 @@ class SessionStore:
         return self.get_or_create_active_session()
 
     def delete_all_sessions(self) -> SessionRecord:
-        """Delete all session transcripts and rows, returning one fresh empty session."""
+        """Delete all session transcripts, recordings, and rows, returning one fresh session."""
+        self._unlink_all_audio_wavs()
         for path in self.sessions_dir.glob("session_*.jsonl"):
             path.unlink()
         with self._connect() as conn:

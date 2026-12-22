@@ -31,11 +31,13 @@ def create_statistics_router(
         records = session_store.list_session_records()
         summaries: list[SessionStatsSummary] = []
         for record in records:
-            minutes = (
-                record.minutes_active
-                if record.minutes_active is not None
-                else session_store.compute_session_minutes(record.id)
-            )
+            if record.ended_at is None:
+                prior = record.minutes_active or 0.0
+                minutes = round(prior + session_store.compute_session_minutes(record.id), 2)
+            elif record.minutes_active is not None:
+                minutes = record.minutes_active
+            else:
+                minutes = session_store.compute_session_minutes(record.id)
             summaries.append(
                 SessionStatsSummary(
                     session_id=record.id,

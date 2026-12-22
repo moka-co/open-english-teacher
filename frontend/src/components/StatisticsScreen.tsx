@@ -256,101 +256,101 @@ export function StatisticsScreen({ onDataDeleted }: StatisticsScreenProps = {}) 
                 })}
               </div>
             </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-slate-900">Data &amp; privacy</h3>
+                <p className="text-xs text-slate-500">
+                  Manage your native language focus, session retention, or delete all local practice data.
+                </p>
+              </div>
+
+              {userSettings && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="settings-native-language"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Native language
+                    </label>
+                    <select
+                      id="settings-native-language"
+                      disabled={privacyBusy}
+                      value={userSettings.native_language === "italian" ? "italian" : "generic"}
+                      onChange={(e) =>
+                        void handleSettingsChange({
+                          native_language: e.target.value as NativeLanguage,
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+                    >
+                      <option value="italian">Italian</option>
+                      <option value="generic">Generic</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="settings-keep-data"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Keep my data
+                    </label>
+                    <select
+                      id="settings-keep-data"
+                      disabled={privacyBusy}
+                      value={userSettings.keep_data ? "yes" : "no"}
+                      onChange={(e) =>
+                        void handleSettingsChange({ keep_data: e.target.value === "yes" })
+                      }
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
+                    >
+                      <option value="yes">Yes</option>
+                      <option value="no">No</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {privacyMessage && (
+                <p className="text-xs text-slate-600">{privacyMessage}</p>
+              )}
+
+              <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-3">
+                {!confirmDelete ? (
+                  <button
+                    type="button"
+                    disabled={privacyBusy}
+                    onClick={() => setConfirmDelete(true)}
+                    className="rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+                  >
+                    Delete my data
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={privacyBusy}
+                      onClick={() => void handleDeleteAllData()}
+                      className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                    >
+                      Confirm delete my data
+                    </button>
+                    <button
+                      type="button"
+                      disabled={privacyBusy}
+                      onClick={() => setConfirmDelete(false)}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  </>
+                )}
+              </div>
+            </section>
           </>
         )}
-
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold text-slate-900">Data &amp; privacy</h2>
-            <p className="text-xs text-slate-500">
-              Manage your native language focus, session retention, or delete all local practice data.
-            </p>
-          </div>
-
-          {userSettings && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1">
-                <label
-                  htmlFor="settings-native-language"
-                  className="block text-xs font-medium text-slate-700"
-                >
-                  Native language
-                </label>
-                <select
-                  id="settings-native-language"
-                  disabled={privacyBusy}
-                  value={userSettings.native_language === "italian" ? "italian" : "generic"}
-                  onChange={(e) =>
-                    void handleSettingsChange({
-                      native_language: e.target.value as NativeLanguage,
-                    })
-                  }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-                >
-                  <option value="italian">Italian</option>
-                  <option value="generic">Generic</option>
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="settings-keep-data"
-                  className="block text-xs font-medium text-slate-700"
-                >
-                  Keep my data
-                </label>
-                <select
-                  id="settings-keep-data"
-                  disabled={privacyBusy}
-                  value={userSettings.keep_data ? "yes" : "no"}
-                  onChange={(e) =>
-                    void handleSettingsChange({ keep_data: e.target.value === "yes" })
-                  }
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-                >
-                  <option value="yes">Yes</option>
-                  <option value="no">No</option>
-                </select>
-              </div>
-            </div>
-          )}
-
-          {privacyMessage && (
-            <p className="text-xs text-slate-600">{privacyMessage}</p>
-          )}
-
-          <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-3">
-            {!confirmDelete ? (
-              <button
-                type="button"
-                disabled={privacyBusy}
-                onClick={() => setConfirmDelete(true)}
-                className="rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
-              >
-                Delete my data
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={privacyBusy}
-                  onClick={() => void handleDeleteAllData()}
-                  className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                >
-                  Confirm delete my data
-                </button>
-                <button
-                  type="button"
-                  disabled={privacyBusy}
-                  onClick={() => setConfirmDelete(false)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-              </>
-            )}
-          </div>
-        </section>
       </div>
     </div>
   );

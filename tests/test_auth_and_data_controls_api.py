@@ -18,51 +18,49 @@ def _make_client(tmp_path: Path, *, reset_pin: str | None = None) -> TestClient:
     return TestClient(app)
 
 
-def test_auth_setup_unlock_lock_and_middleware_protection(tmp_path: Path) -> None:
+def test_auth_endpoints_when_setup_locked_and_unlocked_enforce_access(tmp_path: Path) -> None:
     # Arrange
     client = _make_client(tmp_path, reset_pin="9999")
 
-    # Act: initial status is unregistered & unlocked=False, /api/sessions/current allowed
+    # Act
     status_res = client.get("/api/auth/status")
+    unregistered_sessions_res = client.get("/api/sessions/current")
+
+    # Assert
     assert status_res.status_code == 200
     assert status_res.json()["registered"] is False
     assert status_res.json()["unlocked"] is False
-    assert client.get("/api/sessions/current").status_code == 200
+    assert unregistered_sessions_res.status_code == 200
 
-    # Act: setup user
+    # Act
     setup_res = client.post(
         "/api/auth/setup",
         json={"pin": "1234", "native_language": "italian", "keep_data": False},
     )
+    lock_res = client.post("/api/auth/lock")
+    locked_res = client.get("/api/sessions/current")
+    bad_unlock = client.post("/api/auth/unlock", json={"pin": "0000"})
+    good_unlock = client.post("/api/auth/unlock", json={"pin": "1234"})
+    unlocked_sessions_res = client.get("/api/sessions/current")
+
+    # Assert
     assert setup_res.status_code == 200
     assert setup_res.json()["registered"] is True
     assert setup_res.json()["unlocked"] is True
     assert setup_res.json()["native_language"] == "italian"
     assert setup_res.json()["keep_data"] is False
-
-    # Act: lock app
-    lock_res = client.post("/api/auth/lock")
     assert lock_res.status_code == 200
     assert lock_res.json()["unlocked"] is False
-
-    # Assert: protected endpoint returns 401 when locked
-    locked_res = client.get("/api/sessions/current")
     assert locked_res.status_code == 401
     assert "locked" in locked_res.json()["detail"]["message"].lower()
-
-    # Act: wrong PIN returns 401
-    bad_unlock = client.post("/api/auth/unlock", json={"pin": "0000"})
     assert bad_unlock.status_code == 401
-
-    # Act: correct PIN unlocks
-    good_unlock = client.post("/api/auth/unlock", json={"pin": "1234"})
     assert good_unlock.status_code == 200
     assert good_unlock.json()["unlocked"] is True
     assert good_unlock.json()["pin_reset"] is False
-    assert client.get("/api/sessions/current").status_code == 200
+    assert unlocked_sessions_res.status_code == 200
 
 
-def test_auth_reset_pin_preserves_data_and_unlocks(tmp_path: Path) -> None:
+def test_auth_reset_pin_when_valid_preserves_data_and_unlocks(tmp_path: Path) -> None:
     # Arrange
     client = _make_client(tmp_path, reset_pin="8888")
     client.post(
@@ -71,21 +69,22 @@ def test_auth_reset_pin_preserves_data_and_unlocks(tmp_path: Path) -> None:
     )
     client.post("/api/auth/lock")
 
-    # Act: reset PIN using RESET_PIN
+    # Act
     res = client.post(
         "/api/auth/reset-pin",
         json={"reset_pin": "8888", "new_pin": "5678"},
     )
+    client.post("/api/auth/lock")
+    reunlock_res = client.post("/api/auth/unlock", json={"pin": "5678"})
 
     # Assert
     assert res.status_code == 200
     assert res.json()["unlocked"] is True
     assert res.json()["pin_reset"] is True
-    client.post("/api/auth/lock")
-    assert client.post("/api/auth/unlock", json={"pin": "5678"}).status_code == 200
+    assert reunlock_res.status_code == 200
 
 
-def test_keep_data_zero_purges_ended_session_personal_data_but_keeps_stats(
+def test_keep_data_zero_when_session_locked_or_ended_purges_personal_data_keeps_stats(
     tmp_path: Path,
 ) -> None:
     # Arrange
@@ -115,9 +114,23 @@ def test_keep_data_zero_purges_ended_session_personal_data_but_keeps_stats(
                 "session_id": session.id,
                 "sentence_id": 1,
                 "sentence": "The ship is here.",
+                "word_scores": {"1:the": 0.0, "2:ship": 0.5},
                 "audio_path": "audio/sample.wav",
                 "attempt": 1,
                 "source": "practice",
+                "timestamp": "2026-01-01T00:00:00Z",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (logs_dir / "user_actions.jsonl").write_text(
+        json.dumps(
+            {
+                "event_type": "user-action",
+                "action": "voice_message_sent",
+                "session_id": session.id,
+                "metadata": {"audio_path": "audio/sample.wav"},
                 "timestamp": "2026-01-01T00:00:00Z",
             }
         )
@@ -131,22 +144,68 @@ def test_keep_data_zero_purges_ended_session_personal_data_but_keeps_stats(
         json={"pin": "1234", "native_language": "italian", "keep_data": False},
     )
 
-    # Act: end active session
-    end_res = client.post("/api/sessions/end")
+    # Act: locking with keep_data=False ends the open session and purges personal data immediately
+    lock_res = client.post("/api/auth/lock")
 
     # Assert
-    assert end_res.status_code == 200
+    assert lock_res.status_code == 200
     assert not wav_file.exists()
     assert not (tmp_path / "sessions" / f"session_{session.id}.jsonl").exists()
     assert (logs_dir / "agent_calls.jsonl").read_text(encoding="utf-8") == ""
     perf_entry = json.loads((logs_dir / "word_performance.jsonl").read_text(encoding="utf-8"))
     assert perf_entry["sentence"] == ""
+    assert perf_entry["word_scores"] == {}
     assert perf_entry["audio_path"] is None
     assert perf_entry["sentence_id"] == 1
+    action_entry = json.loads((logs_dir / "user_actions.jsonl").read_text(encoding="utf-8"))
+    assert "audio_path" not in action_entry["metadata"]
     assert tts_file.exists()
 
 
-def test_delete_my_data_wipes_personal_data_and_keeps_user_and_tts(tmp_path: Path) -> None:
+def test_activate_session_when_purged_and_reended_preserves_prior_minutes_active(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    store = SessionStore(data_dir=tmp_path)
+    first = store.get_or_create_active_session()
+    with store._connect() as conn:
+        conn.execute(
+            "UPDATE sessions SET ended_at = ?, minutes_active = 4.5 WHERE id = ?",
+            ("2026-01-01T10:10:00Z", first.id),
+        )
+    store.purge_ended_session_personal_data(first.id)
+
+    # Act
+    reactivated = store.activate_session(first.id)
+    store.end_active_session()
+    reended = store.get_session(first.id)
+
+    # Assert
+    assert reactivated.minutes_active == 4.5
+    assert reended is not None
+    assert reended.minutes_active == 4.5
+
+
+def test_delete_session_when_recording_exists_removes_wav_file(tmp_path: Path) -> None:
+    # Arrange
+    store = SessionStore(data_dir=tmp_path)
+    session = store.get_or_create_active_session()
+    audio_dir = tmp_path / "audio"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    wav_file = audio_dir / "clip.wav"
+    wav_file.write_bytes(b"RIFF")
+    store.append_message(session.id, "user", "hello", audio_path="audio/clip.wav")
+
+    # Act
+    store.delete_session(session.id)
+
+    # Assert
+    assert not wav_file.exists()
+
+
+def test_delete_my_data_when_called_wipes_personal_data_and_keeps_user_and_tts(
+    tmp_path: Path,
+) -> None:
     # Arrange
     client = _make_client(tmp_path)
     client.post(
@@ -160,6 +219,7 @@ def test_delete_my_data_wipes_personal_data_and_keeps_user_and_tts(tmp_path: Pat
 
     # Act
     res = client.post("/api/user/delete-data")
+    status = client.get("/api/auth/status").json()
 
     # Assert
     assert res.status_code == 200
@@ -167,7 +227,5 @@ def test_delete_my_data_wipes_personal_data_and_keeps_user_and_tts(tmp_path: Pat
     assert payload["messages"] == []
     assert len(payload["sessions"]) == 1
     assert tts_file.exists()
-    # User registration is preserved
-    status = client.get("/api/auth/status").json()
     assert status["registered"] is True
     assert status["native_language"] == "italian"

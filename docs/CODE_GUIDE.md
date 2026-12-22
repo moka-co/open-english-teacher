@@ -49,6 +49,7 @@ A spoken message takes a similar path: `audio/useVoiceRecorder.ts` records it, `
 
 | File | What is in it |
 | --- | --- |
+| `routes_auth.py` | `GET /api/auth/status`, `POST /api/auth/{setup,unlock,reset-pin,lock}`, `GET/PATCH /api/user/settings`, `POST /api/user/delete-data` |
 | `routes_chat.py` | `GET /api/practice/options`, `POST /api/chat` (one conversation turn) and `POST /api/session/start` (opening greeting from the tutor) |
 | `routes_voice.py` | `POST /api/voice/chat`, one spoken turn, and `POST /api/voice/transcribe`, its quick transcript |
 | `routes_sessions.py` | `GET /api/sessions/current`, `POST /api/sessions/{id}/activate`, `POST /api/sessions/clear`, `DELETE /api/sessions/{id}`, `DELETE /api/sessions` |
@@ -81,7 +82,7 @@ A "session" is one chat.
 - The session's row (times, counters) is in SQLite. Its messages are in `data/sessions/session_<id>.jsonl`.
 - The open chat is the one with no `ended_at`. It is resumed when you reopen the app.
 - A chat's name is its start date and time in this computer's time zone, for example `21 Dec, 18:07`. It is worked out from `started_at`, not stored.
-- A default user row is created if there is none. There is no sign-in yet.
+- A default user row is created if there is none; once the user completes first-time setup (`POST /api/auth/setup`), `users.py` stores a PBKDF2-SHA256 `pin_hash`, `native_language` (`italian` or `generic`), and `keep_data` (`1`/`0`), and `require_pin_unlock` in `main.py` gates `/api/*` behind an `oet_session` cookie (with `RESET_PIN` in `.env` for PIN recovery).
 
 ### `logging/`: what happened, and for how long
 
@@ -127,6 +128,7 @@ For every spoken turn, before the tutor answers: the phoneme model (`wav2vec2`) 
 - `prompts.py`: loads a file from `prompts/` and fills placeholders such as `{level}`.
 - `config.py`: central MVP settings (`Settings`, `DifficultySplit`, `DEFAULT_WRONG_WORD_THRESHOLD`) and `load_themes()` for `plans/b2_themes.json`.
 - `db.py`: the four tables, `users`, `words`, `sessions` and `sentences`. `words` is populated when recordings are scored (`words.py`).
+- `users.py`: `UserStore`, PBKDF2-SHA256 PIN hashing/verification, and `AuthSessionManager`.
 - `words.py`: `WordStore` and `transition_word_status()` track per-word status (`unseen`, `learned`, `wrong`, `corrected`), `times_wrong`, and session counters (`new_words_learned`, `words_corrected`).
 
 ## Frontend: `frontend/src/`
@@ -134,6 +136,8 @@ For every spoken turn, before the tutor answers: the phoneme model (`wav2vec2`) 
 | File | What is in it |
 | --- | --- |
 | `App.tsx` | The page and its state: messages, chat list, errors, and the `/clear` command |
+| `components/OnboardingScreen.tsx` | First-time setup screen for PIN, native language, and data retention |
+| `components/PinUnlockScreen.tsx` | PIN unlock screen and `.env` `RESET_PIN` recovery form |
 | `components/Sidebar.tsx` | New session button, navigation, chat history and delete buttons |
 | `components/ChatThread.tsx` | The list of messages, the waiting indicator, scored-word strips and errors |
 | `components/ScoredWordsStrip.tsx` | Highlights the active correction block in grey with its wrong words in soft red (no green) |
@@ -141,6 +145,7 @@ For every spoken turn, before the tutor answers: the phoneme model (`wav2vec2`) 
 | `components/VoiceRecordButton.tsx` | Starts and stops a recording |
 | `audio/` | Records from the microphone and encodes WAV. Stops after 30 seconds of silence |
 | `components/MarkdownMessage.tsx` | Formatting for the tutor's replies |
+| `api/auth.ts` | Auth status, setup, unlock, reset-pin, lock, user settings, and delete-my-data requests |
 | `api/chat.ts` | Sends messages to the tutor |
 | `api/voice.ts` | Sends a recording to the tutor |
 | `api/sessions.ts` | Loads, switches, clears and deletes chats |

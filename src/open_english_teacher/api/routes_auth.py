@@ -16,30 +16,19 @@ from open_english_teacher.api.schemas import (
 )
 from open_english_teacher.config import DEFAULT_SETTINGS, Settings, get_reset_pin
 from open_english_teacher.sessions import ActiveSessionPayload, SessionStore
-from open_english_teacher.users import AuthSessionManager, UserStore
+from open_english_teacher.users import AuthSessionManager, UserRecord, UserStore
 
 SESSION_COOKIE_NAME = "oet_session"
 
 
 def extract_session_token(request: Request) -> str | None:
     """Extract the session token from the oet_session cookie or Authorization Bearer header."""
-    cookie_token = request.cookies.get(SESSION_COOKIE_NAME)
-    if cookie_token:
+    if cookie_token := request.cookies.get(SESSION_COOKIE_NAME):
         return cookie_token
     auth_header = request.headers.get("authorization", "")
     if auth_header.lower().startswith("bearer "):
         return auth_header[7:].strip() or None
     return None
-
-
-def _set_session_cookie(response: Response, token: str) -> None:
-    response.set_cookie(
-        key=SESSION_COOKIE_NAME,
-        value=token,
-        httponly=True,
-        samesite="lax",
-        path="/",
-    )
 
 
 def create_auth_router(
@@ -52,26 +41,34 @@ def create_auth_router(
     """Create the router for PIN auth, first-time setup, and user data controls."""
     router = APIRouter()
 
-    def _build_status(request: Request) -> AuthStatusResponse:
-        user = user_store.get_or_create_user()
-        token = extract_session_token(request)
-        unlocked = user.is_registered and auth_manager.is_valid(token)
-        return AuthStatusResponse(
-            registered=user.is_registered,
-            unlocked=unlocked,
-            native_language=user.native_language,
-            keep_data=user.keep_data_enabled,
-            reset_pin_configured=get_reset_pin(settings) is not None,
+    def _status_fields(user: UserRecord, *, unlocked: bool) -> dict[str, object]:
+        return {
+            "registered": user.is_registered,
+            "unlocked": unlocked,
+            "native_language": user.native_language,
+            "keep_data": user.keep_data_enabled,
+            "reset_pin_configured": get_reset_pin(settings) is not None,
+        }
+
+    def _issue_cookie(response: Response) -> None:
+        token = auth_manager.create_token()
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=token,
+            httponly=True,
+            samesite="lax",
+            path="/",
         )
 
     @router.get("/api/auth/status", response_model=AuthStatusResponse)
     def get_auth_status(request: Request) -> AuthStatusResponse:
-        return _build_status(request)
+        user = user_store.get_or_create_user()
+        unlocked = user.is_registered and auth_manager.is_valid(extract_session_token(request))
+        return AuthStatusResponse(**_status_fields(user, unlocked=unlocked))
 
     @router.post("/api/auth/setup", response_model=AuthStatusResponse)
     def setup_auth(payload: AuthSetupRequest, response: Response) -> AuthStatusResponse:
-        user = user_store.get_or_create_user()
-        if user.is_registered:
+        if user_store.get_or_create_user().is_registered:
             raise http_error(
                 409,
                 "PIN setup has already been completed.",
@@ -84,28 +81,15 @@ def create_auth_router(
                 keep_data=payload.keep_data,
             )
         except ValueError as exc:
-            raise http_error(
-                400,
-                str(exc),
-                "Choose a PIN between 4 and 64 characters.",
-            ) from exc
-
-        token = auth_manager.create_token()
-        _set_session_cookie(response, token)
-        return AuthStatusResponse(
-            registered=updated.is_registered,
-            unlocked=True,
-            native_language=updated.native_language,
-            keep_data=updated.keep_data_enabled,
-            reset_pin_configured=get_reset_pin(settings) is not None,
-        )
+            raise http_error(400, str(exc), "Choose a PIN between 4 and 64 characters.") from exc
+        _issue_cookie(response)
+        return AuthStatusResponse(**_status_fields(updated, unlocked=True))
 
     @router.post("/api/auth/unlock", response_model=AuthUnlockResponse)
     def unlock_auth(payload: AuthUnlockRequest, response: Response) -> AuthUnlockResponse:
-        configured_reset = get_reset_pin(settings)
         unlocked, pin_reset = user_store.unlock_or_reset_with_pin(
             pin=payload.pin,
-            configured_reset_pin=configured_reset,
+            configured_reset_pin=get_reset_pin(settings),
         )
         if not unlocked:
             raise http_error(
@@ -113,15 +97,9 @@ def create_auth_router(
                 "Incorrect PIN.",
                 "Try again, or set RESET_PIN in .env to reset a forgotten PIN.",
             )
-        user = user_store.get_or_create_user()
-        token = auth_manager.create_token()
-        _set_session_cookie(response, token)
+        _issue_cookie(response)
         return AuthUnlockResponse(
-            registered=user.is_registered,
-            unlocked=True,
-            native_language=user.native_language,
-            keep_data=user.keep_data_enabled,
-            reset_pin_configured=configured_reset is not None,
+            **_status_fields(user_store.get_or_create_user(), unlocked=True),
             pin_reset=pin_reset,
         )
 
@@ -141,38 +119,23 @@ def create_auth_router(
                 new_pin=payload.new_pin,
             )
         except ValueError as exc:
-            message = str(exc)
-            status = 401 if "Invalid RESET_PIN" in message else 400
+            status = 401 if "Invalid RESET_PIN" in str(exc) else 400
             raise http_error(
                 status,
-                message,
+                str(exc),
                 "Check RESET_PIN in .env and choose a new PIN of 4 to 64 characters.",
             ) from exc
-
-        token = auth_manager.create_token()
-        _set_session_cookie(response, token)
-        return AuthUnlockResponse(
-            registered=updated.is_registered,
-            unlocked=True,
-            native_language=updated.native_language,
-            keep_data=updated.keep_data_enabled,
-            reset_pin_configured=True,
-            pin_reset=True,
-        )
+        _issue_cookie(response)
+        return AuthUnlockResponse(**_status_fields(updated, unlocked=True), pin_reset=True)
 
     @router.post("/api/auth/lock", response_model=AuthStatusResponse)
     def lock_auth(request: Request, response: Response) -> AuthStatusResponse:
         token = extract_session_token(request)
+        if auth_manager.is_valid(token):
+            session_store.end_active_session()
         auth_manager.revoke(token)
         response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
-        user = user_store.get_or_create_user()
-        return AuthStatusResponse(
-            registered=user.is_registered,
-            unlocked=False,
-            native_language=user.native_language,
-            keep_data=user.keep_data_enabled,
-            reset_pin_configured=get_reset_pin(settings) is not None,
-        )
+        return AuthStatusResponse(**_status_fields(user_store.get_or_create_user(), unlocked=False))
 
     @router.get("/api/user/settings", response_model=UserSettingsResponse)
     def get_user_settings() -> UserSettingsResponse:
