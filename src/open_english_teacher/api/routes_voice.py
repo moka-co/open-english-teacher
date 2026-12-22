@@ -37,6 +37,7 @@ from open_english_teacher.voice.tts import (
     normalize_pronunciation_text,
 )
 from open_english_teacher.voice.wav_audio import InvalidAudioError, trim_wav_silence
+from open_english_teacher.words import WordStore
 
 logger = logging.getLogger(__name__)
 
@@ -82,10 +83,12 @@ def create_voice_router(
     spoken_transcriber: SpokenTranscriber | None = None,
     speech_synthesizer: SpeechSynthesizer | None = None,
     practice_service: PracticeService | None = None,
+    word_store: WordStore | None = None,
 ) -> APIRouter:
     """Create the router for multimodal voice chat endpoints."""
     router = APIRouter()
     pronunciation_cache = PronunciationAudioCache(data_dir=data_dir, synthesizer=speech_synthesizer)
+    active_word_store = word_store if word_store is not None else WordStore(data_dir=data_dir)
 
     @router.post("/api/voice/transcribe")
     def voice_transcribe(request: VoiceTranscribeRequest) -> VoiceTranscribeResponse:
@@ -152,6 +155,7 @@ def create_voice_router(
             report = pronunciation_checker.check(trimmed_wav, tutor_message=tutor_message)
         practice_note: str | None = None
         if report.status == "checked":
+            active_word_store.record_scores(report.words, session_id=session_id)
             sentence_id_for_log: int | None = None
             topic_for_log: str | None = None
             attempt_for_log: int | None = None

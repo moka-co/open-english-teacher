@@ -27,6 +27,7 @@ from open_english_teacher.pronunciation import PronunciationChecker, build_defau
 from open_english_teacher.sessions import SessionStore
 from open_english_teacher.voice.transcription import SpokenTranscriber, WhisperSpokenTranscriber
 from open_english_teacher.voice.tts import EdgeTtsSynthesizer, SpeechSynthesizer
+from open_english_teacher.words import WordStore
 
 
 def create_app(
@@ -54,6 +55,7 @@ def create_app(
     event_logger = EventLogger(data_dir=data_dir)
     session_store = SessionStore(data_dir=data_dir)
     sentence_store = SentenceStore(data_dir=data_dir)
+    word_store = WordStore(data_dir=data_dir)
     practice_service = PracticeService(
         sentence_store=sentence_store,
         session_store=session_store,
@@ -94,6 +96,7 @@ def create_app(
             spoken_transcriber=spoken_transcriber,
             speech_synthesizer=speech_synthesizer,
             practice_service=practice_service,
+            word_store=word_store,
         )
     )
     return application

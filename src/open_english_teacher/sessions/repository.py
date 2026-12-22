@@ -89,6 +89,12 @@ class SessionStore:
         row = conn.execute("SELECT * FROM sessions WHERE id = ?", (cursor.lastrowid,)).fetchone()
         return SessionRecord(**row)
 
+    def get_session(self, session_id: int) -> SessionRecord | None:
+        """Return a session by id, or None if it does not exist."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+        return SessionRecord(**row) if row is not None else None
+
     def get_or_create_active_session(self) -> SessionRecord:
         """Return the latest open session, or create a new one if none is open."""
         with self._connect() as conn:

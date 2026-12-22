@@ -16,6 +16,7 @@ src/open_english_teacher/   Python backend
   prompts.py                loads the Markdown prompts
   config.py                 central MVP settings and B2 theme loader
   db.py                     SQLite schema
+  words.py                  per-word pronunciation progress and session counters
 frontend/src/               React interface
 prompts/                    text of the tutor's instructions
 plans/                      B2 First theme list
@@ -115,7 +116,8 @@ For every spoken turn, before the tutor answers: the phoneme model (`wav2vec2`) 
 - `llm.py`: reads `OPENROUTER_API_KEY` from the environment or `.env` and creates the model client (`google/gemini-3.8-flash`, low reasoning effort).
 - `prompts.py`: loads a file from `prompts/` and fills placeholders such as `{level}`.
 - `config.py`: central MVP settings (`Settings`, `DifficultySplit`, `DEFAULT_WRONG_WORD_THRESHOLD`) and `load_themes()` for `plans/b2_themes.json`.
-- `db.py`: the four tables, `users`, `words`, `sessions` and `sentences`. `words` and `sentences` are not filled yet.
+- `db.py`: the four tables, `users`, `words`, `sessions` and `sentences`. `words` is populated when recordings are scored (`words.py`).
+- `words.py`: `WordStore` and `transition_word_status()` track per-word status (`unseen`, `learned`, `wrong`, `corrected`), `times_wrong`, and session counters (`new_words_learned`, `words_corrected`).
 
 ## Frontend: `frontend/src/`
 

@@ -25,6 +25,8 @@ class SessionSummaryItem(BaseModel):
     title: str
     started_at: str
     ended_at: str | None = None
+    new_words_learned: int = 0
+    words_corrected: int = 0
     minutes_active: float | None = None
     message_count: int = 0
 
