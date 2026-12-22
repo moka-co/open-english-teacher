@@ -92,7 +92,7 @@ export default function App() {
         // Keep empty chat state if session endpoint is unreachable in isolated tests.
       });
     void fetchPracticeOptions().then((loadedThemes) => {
-      if (!cancelled) {
+      if (!cancelled && loadedThemes) {
         setThemes(loadedThemes);
       }
     });

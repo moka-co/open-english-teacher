@@ -4,9 +4,12 @@ import random
 from pathlib import Path
 
 import pytest
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
+from langchain_core.messages import AIMessage
 
 from open_english_teacher.config import DifficultySplit, load_themes
 from open_english_teacher.practice import (
+    LLMSentenceGenerator,
     PracticeService,
     SentenceStore,
     resolve_topic,
@@ -140,3 +143,29 @@ def test_generate_and_save_sentence_when_recent_sentences_exist_passes_them_and_
     active = sentence_store.get_active_sentence(session.id)
     assert active is not None
     assert active.id == saved.id
+
+
+def test_llm_sentence_generator_when_model_returns_content_blocks_extracts_plain_text() -> None:
+    # Arrange
+    class _BlockChatModel(FakeListChatModel):
+        responses: list[str] = []
+
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            from langchain_core.outputs import ChatGeneration, ChatResult
+
+            msg = AIMessage(
+                content=[{"type": "text", "text": '"We caught an early train to Brighton."'}]
+            )
+            return ChatResult(generations=[ChatGeneration(message=msg)])
+
+    generator = LLMSentenceGenerator(model=_BlockChatModel())
+
+    # Act
+    sentence = generator.generate(
+        topic="travel and holidays",
+        difficulty="easy",
+        recent_sentences=[],
+    )
+
+    # Assert
+    assert sentence == "We caught an early train to Brighton."

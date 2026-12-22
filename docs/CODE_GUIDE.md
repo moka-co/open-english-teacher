@@ -8,7 +8,8 @@ What each section of the project does and what you will find in it.
 src/open_english_teacher/   Python backend
   main.py                   builds the FastAPI app and connects the pieces
   api/                      HTTP endpoints
-  agent/                    the LangGraph tutor
+  agent/                    the LangGraph tutor and tools
+  practice/                 B2 sentence generation, 3-try tracking and review
   sessions/                 chats and their history
   voice/                    recorded audio
   logging/                  event logs and active-time calculation
@@ -48,7 +49,7 @@ A spoken message takes a similar path: `audio/useVoiceRecorder.ts` records it, `
 
 | File | What is in it |
 | --- | --- |
-| `routes_chat.py` | `POST /api/chat` (one conversation turn) and `POST /api/session/start` (opening greeting from the tutor) |
+| `routes_chat.py` | `GET /api/practice/options`, `POST /api/chat` (one conversation turn) and `POST /api/session/start` (opening greeting from the tutor) |
 | `routes_voice.py` | `POST /api/voice/chat`, one spoken turn, and `POST /api/voice/transcribe`, its quick transcript |
 | `routes_sessions.py` | `GET /api/sessions/current`, `POST /api/sessions/{id}/activate`, `POST /api/sessions/clear`, `DELETE /api/sessions/{id}`, `DELETE /api/sessions` |
 | `routes_events.py` | `POST /api/events/action`, which records something the user did in the interface |
@@ -96,7 +97,15 @@ A `word-performance` event is recorded for each spoken turn that could be scored
 
 ### `agent/`: the tutor
 
-`graph.py` holds a LangGraph graph with a single `tutor` node. It puts the system prompt (`tutor_system.md`, `agent_restrictions.md` and `pronunciation_rules.md`) before the conversation and calls the model. It has no tools yet.
+`graph.py` holds the LangGraph tutor graph (`tutor` node plus a `ToolNode` for `tools.py`). `tools.py` exposes `generate_exercise_phrase`, binding the active session and any UI-selected topic/difficulty via `ContextVar`.
+
+### `practice/`: structured exercises
+
+| File | What is in it |
+| --- | --- |
+| `models.py` | `SentenceRecord`, `AttemptOutcome`, `MAX_SENTENCE_TRIES` (3), `FIRST_REVIEW_HOURS` (24) |
+| `repository.py` | `SentenceStore`: SQLite `sentences` CRUD, recent-sentence lookup, learned counts, and review scheduling |
+| `service.py` | `PracticeService`, `LLMSentenceGenerator`, `resolve_topic`, `select_next_topic`, `select_next_difficulty`, and 3-try evaluation |
 
 ### `pronunciation/`: how each word sounded
 
@@ -104,7 +113,8 @@ For every spoken turn, before the tutor answers: the phoneme model (`wav2vec2`) 
 
 | File | What is in it |
 | --- | --- |
-| `checker.py` | Runs the steps and writes the block sent to the tutor. If anything is missing or fails, the check is "not available" and a warning is logged |
+| `checker.py` | Runs the steps and writes the block-scoped report sent to the tutor. If anything is missing or fails, the check is "not available" and a warning is logged |
+| `blocks.py` | Groups wrong words into non-overlapping correction blocks of at most 3 (thirds distance rule and `<= 6` short-sentence exception) |
 | `recognizer.py` | The `wav2vec2` model. Needs `requirements-phonetic.txt` and the downloaded weights |
 | `llm_steps.py` | Gemini: transcribes the intended words |
 | `dictionary.py` | Reads Britfone from `data/dictionary/` |
@@ -125,8 +135,9 @@ For every spoken turn, before the tutor answers: the phoneme model (`wav2vec2`) 
 | --- | --- |
 | `App.tsx` | The page and its state: messages, chat list, errors, and the `/clear` command |
 | `components/Sidebar.tsx` | New session button, navigation, chat history and delete buttons |
-| `components/ChatThread.tsx` | The list of messages, the waiting indicator and errors |
-| `components/ChatComposer.tsx` | The text box. Enter sends, Shift+Enter adds a line |
+| `components/ChatThread.tsx` | The list of messages, the waiting indicator, scored-word strips and errors |
+| `components/ScoredWordsStrip.tsx` | Highlights the active correction block in grey with its wrong words in soft red (no green) |
+| `components/ChatComposer.tsx` | Topic/difficulty selectors and the text box. Enter sends, Shift+Enter adds a line |
 | `components/VoiceRecordButton.tsx` | Starts and stops a recording |
 | `audio/` | Records from the microphone and encodes WAV. Stops after 30 seconds of silence |
 | `components/MarkdownMessage.tsx` | Formatting for the tutor's replies |
@@ -174,6 +185,6 @@ python experiments/try_phonetic_model.py think "I think so"
 
 ## Not built yet
 
-Word review is in the plan in `README.md`, but there is no code for it yet. The screen does not colour wrong words yet, although the voice reply carries the per-word scores.
+Word review cards and statistics charts in the sidebar are still placeholder pages.
 
 See `README.md` for how to run the project and `AGENTS.md` for the working rules.

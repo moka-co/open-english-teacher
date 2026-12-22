@@ -137,8 +137,7 @@ class LLMSentenceGenerator:
             recent_sentences=recent_block,
         )
         response = self._get_model().invoke([HumanMessage(content=prompt_text)])
-        content = response.content if isinstance(response.content, str) else str(response.content)
-        return content.strip().strip('"').strip()
+        return str(response.text).strip().strip('"').strip()
 
 
 def _normalize_sentence(text: str) -> str:

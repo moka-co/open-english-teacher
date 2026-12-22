@@ -26,16 +26,18 @@ function splitThirds(wrongIndices: number[], wordCount: number): number[][] {
   if (first.length === 0 || last.length === 0) {
     return [wrongIndices];
   }
+  const firstAnchor = first[first.length - 1];
+  const lastAnchor = last[0];
+  const left = [...first];
+  const rightMiddle: number[] = [];
   for (const index of middle) {
-    if (index - first[first.length - 1] <= last[0] - index) {
-      first.push(index);
+    if (index - firstAnchor <= lastAnchor - index) {
+      left.push(index);
     } else {
-      last.push(index);
+      rightMiddle.push(index);
     }
   }
-  first.sort((a, b) => a - b);
-  last.sort((a, b) => a - b);
-  return [first, last];
+  return [left, [...rightMiddle, ...last]];
 }
 
 export function getActiveCorrectionBlock(

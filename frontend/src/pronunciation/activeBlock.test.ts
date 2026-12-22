@@ -51,4 +51,16 @@ describe("getActiveCorrectionBlock", () => {
     expect(result?.wrongIndices).toEqual([1, 2, 3]);
     expect(result?.endIndex).toBeLessThan(10);
   });
+
+  it("test_get_active_correction_block_when_two_middle_third_errors_present_uses_original_first_third_anchor", () => {
+    // Arrange
+    const words = makeWords(15, [1, 6, 8, 13]);
+
+    // Act
+    const result = getActiveCorrectionBlock(words);
+
+    // Assert
+    expect(result).not.toBeNull();
+    expect(result?.wrongIndices).toEqual([1, 6]);
+  });
 });

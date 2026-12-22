@@ -32,18 +32,19 @@ export function formatThemeLabel(theme: string): string {
   return theme ? theme[0].toUpperCase() + theme.slice(1) : theme;
 }
 
-export async function fetchPracticeOptions(): Promise<string[]> {
+export async function fetchPracticeOptions(): Promise<string[] | null> {
   try {
     const response = await fetch("/api/practice/options");
     if (!response.ok) {
-      return [...DEFAULT_B2_THEMES];
+      return null;
     }
     const data = (await response.json()) as { themes?: unknown };
     if (Array.isArray(data?.themes) && data.themes.length > 0) {
-      return data.themes.filter((item): item is string => typeof item === "string");
+      const themes = data.themes.filter((item): item is string => typeof item === "string");
+      return themes.length > 0 ? themes : null;
     }
   } catch {
-    // Fall back to the built-in B2 First themes when offline or in unit tests.
+    // Keep built-in B2 First themes when offline or in unit tests.
   }
-  return [...DEFAULT_B2_THEMES];
+  return null;
 }
