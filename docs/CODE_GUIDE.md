@@ -14,9 +14,11 @@ src/open_english_teacher/   Python backend
   logging/                  event logs and active-time calculation
   llm.py                    OpenRouter client
   prompts.py                loads the Markdown prompts
+  config.py                 central MVP settings and B2 theme loader
   db.py                     SQLite schema
 frontend/src/               React interface
 prompts/                    text of the tutor's instructions
+plans/                      B2 First theme list
 scripts/                    command-line helpers
 experiments/                manual trials, not part of the app
 tests/                      backend tests
@@ -108,10 +110,11 @@ For every spoken turn, before the tutor answers: the phoneme model (`wav2vec2`) 
 | `phonemes.py` | Converts Britfone and model symbols to one notation |
 | `scoring.py` | Error of a word = wrong phonemes / phonemes of the word. Wrong if above 0.25. The sounds are split between the words locally, choosing the split with the fewest errors |
 
-### `llm.py`, `prompts.py`, `db.py`
+### `llm.py`, `prompts.py`, `config.py`, `db.py`
 
 - `llm.py`: reads `OPENROUTER_API_KEY` from the environment or `.env` and creates the model client (`google/gemini-3.8-flash`, low reasoning effort).
 - `prompts.py`: loads a file from `prompts/` and fills placeholders such as `{level}`.
+- `config.py`: central MVP settings (`Settings`, `DifficultySplit`, `DEFAULT_WRONG_WORD_THRESHOLD`) and `load_themes()` for `plans/b2_themes.json`.
 - `db.py`: the four tables, `users`, `words`, `sessions` and `sentences`. `words` and `sentences` are not filled yet.
 
 ## Frontend: `frontend/src/`

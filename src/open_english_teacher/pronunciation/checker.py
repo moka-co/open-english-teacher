@@ -4,6 +4,7 @@ import logging
 from collections.abc import Callable
 from pathlib import Path
 
+from open_english_teacher.config import DEFAULT_WRONG_WORD_THRESHOLD
 from open_english_teacher.pronunciation.dictionary import DICTIONARY_PATH, BritfoneDictionary
 from open_english_teacher.pronunciation.llm_steps import LLMTranscriber, Transcriber
 from open_english_teacher.pronunciation.models import PronunciationReport, WordScore
@@ -11,7 +12,7 @@ from open_english_teacher.pronunciation.recognizer import (
     PhonemeRecognizer,
     Wav2Vec2PhonemeRecognizer,
 )
-from open_english_teacher.pronunciation.scoring import DEFAULT_WRONG_WORD_THRESHOLD, score_sentence
+from open_english_teacher.pronunciation.scoring import score_sentence
 
 logger = logging.getLogger(__name__)
 
@@ -72,10 +73,15 @@ def format_report(report: PronunciationReport) -> str:
     return f"Pronunciation check: {reason}. Do not judge or praise the student's pronunciation."
 
 
-def build_default_checker(data_dir: Path | str = Path("data")) -> PronunciationChecker:
+def build_default_checker(
+    data_dir: Path | str = Path("data"),
+    *,
+    threshold: float = DEFAULT_WRONG_WORD_THRESHOLD,
+) -> PronunciationChecker:
     """The real check. Nothing is loaded or called until the first recording."""
     return PronunciationChecker(
         recognizer=Wav2Vec2PhonemeRecognizer(),
         transcriber=LLMTranscriber(),
         load_dictionary=lambda: BritfoneDictionary.from_file(Path(data_dir) / DICTIONARY_PATH),
+        threshold=threshold,
     )

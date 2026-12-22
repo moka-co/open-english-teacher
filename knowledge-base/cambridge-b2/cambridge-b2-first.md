@@ -90,6 +90,7 @@ collaborative task, discussione.
 - **[Fonte]** I manuali ufficiali sono organizzati in unità tematiche: famiglia,
   tempo libero, vacanze, cibo, studio, lavoro, avventura, mente, denaro,
   salute, animali, casa, feste.
+- **[Fonte]** Verifica dei 14 temi MVP (`travel and holidays`, `work and jobs`, `education and learning`, `health and fitness`, `food and cooking`, `sport`, `technology`, `the environment`, `media and entertainment`, `shopping and money`, `family and relationships`, `home and city life`, `science`, `culture and the arts`) effettuata il `2026-12-22` rispetto al *B2 First Handbook for Teachers* (`167791-b2-first-handbook.pdf`): il manuale indica *"a wide range of familiar topics"* tra vita quotidiana, lavoro e studio (*Can Do summary*, *Writing Part 2*, *Speaking Parts 1–4*, *Speaking assessment glossary: Situations and topics*), e tutti e 14 i temi rientrano in tali domini e nei relativi sample task.
 - **[Conoscenza del modello]** Aree trasversali: phrasal verbs, collocations,
   idiomi comuni, dependent prepositions, word formation (prefissi/suffissi).
 
@@ -125,6 +126,7 @@ Routine consigliata: 30-45 minuti al giorno.
 ## 6. Link e fonti
 
 ### Ufficiali Cambridge English
+- Handbook for teachers (B2 First): https://www.cambridgeenglish.org/images/167791-b2-first-handbook.pdf
 - Formato B2 First: https://www.cambridgeenglish.org/exams-and-tests/qualifications/first/format/
 - Exam format (B2 First for Schools): https://www.cambridgeenglish.org/exams-and-tests/first-for-schools/exam-format
 - What's in the exam: https://www.cambridgeenglish.org/exams-and-tests/first/whats-in-the-exam/

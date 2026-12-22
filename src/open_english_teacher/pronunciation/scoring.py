@@ -2,12 +2,10 @@
 
 import re
 
+from open_english_teacher.config import DEFAULT_WRONG_WORD_THRESHOLD
 from open_english_teacher.pronunciation.dictionary import BritfoneDictionary
 from open_english_teacher.pronunciation.models import WordScore
 from open_english_teacher.pronunciation.phonemes import VOWELS, from_model, matches
-
-# Provisional (no evaluation dataset yet): a word is wrong if its error is above this.
-DEFAULT_WRONG_WORD_THRESHOLD = 0.25
 
 WORD_PATTERN = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 
