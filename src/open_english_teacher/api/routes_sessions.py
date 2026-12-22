@@ -57,4 +57,10 @@ def create_sessions_router(*, session_store: SessionStore, event_logger: EventLo
         """Delete all saved conversations and open one fresh empty session."""
         return log_and_build("all_sessions_deleted", session_store.delete_all_sessions())
 
+    @router.post("/api/sessions/end")
+    def end_active_session() -> dict[str, bool]:
+        """Close the active session (e.g. on browser close) and run keep_data=0 cleanup."""
+        session_store.end_active_session()
+        return {"ended": True}
+
     return router

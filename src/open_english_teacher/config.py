@@ -1,12 +1,47 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Difficulty = Literal["easy", "medium", "hard"]
+NativeLanguage = Literal["unspecified", "italian", "generic"]
+
+ITALIAN_SPEAKER_ERRORS: tuple[str, ...] = (
+    "/ɪ/ vs /iː/ vowel contrast (*ship* vs *sheep*, *live* vs *leave*)",
+    "Voiceless /θ/ and voiced /ð/ dental fricatives (*think*, *thoroughly*, *this*, *weather*)",
+    "Initial /h/ dropping or hyper-insertion (*house*, *hotel* vs silent *hour*, *honest*)",
+    "Word-final vowel/schwa insertion after stop consonants (*book*, *stop*, *worked*)",
+    "/ʌ/, /æ/, and /ɑː/ distinctions (*cup*, *cat*, *calm*)",
+    (
+        "Silent letters and schwa /ə/ reduction in unstressed syllables "
+        "(*comfortable*, *island*, *schedule* /ʃɛdjuːl/)"
+    ),
+    (
+        "Non-rhotic Southern British /r/ (silent unless followed by a vowel, "
+        "as in *car*, *work*, *hard*)"
+    ),
+)
+
+
+def format_native_language_guidance(native_language: NativeLanguage) -> str:
+    """Return optional native-language pronunciation guidance for the tutor prompt."""
+    if native_language != "italian":
+        return ""
+    bullets = "\n".join(f"- {item}" for item in ITALIAN_SPEAKER_ERRORS)
+    return (
+        "## Native-Language Focus (Italian Speaker)\n"
+        "The student's native language is Italian. Use these typical Italian-speaker "
+        "British English challenges to tailor practice tips, pronunciation explanations, "
+        "and hard exercises:\n"
+        f"{bullets}\n"
+        "The `Pronunciation check` block remains the sole evidence for judging what the "
+        "student actually pronounced."
+    )
+
 
 DEFAULT_THEMES_PATH = Path(__file__).resolve().parents[2] / "plans" / "b2_themes.json"
 DEFAULT_WRONG_WORD_THRESHOLD = 0.25
@@ -72,6 +107,7 @@ class Settings(BaseModel):
     wrong_word_threshold: float = Field(default=DEFAULT_WRONG_WORD_THRESHOLD, ge=0.0, le=1.0)
     difficulty_split: DifficultySplit = DifficultySplit()
     themes_path: Path = DEFAULT_THEMES_PATH
+    reset_pin: str | None = None
 
     @property
     def sentences_per_topic(self) -> int:
@@ -83,3 +119,10 @@ class Settings(BaseModel):
 
 DEFAULT_DIFFICULTY_SPLIT = DifficultySplit()
 DEFAULT_SETTINGS = Settings()
+
+
+def get_reset_pin(settings: Settings = DEFAULT_SETTINGS) -> str | None:
+    """Return the configured RESET_PIN from settings or environment, or None."""
+    raw = settings.reset_pin if settings.reset_pin is not None else os.getenv("RESET_PIN", "")
+    cleaned = raw.strip()
+    return cleaned or None

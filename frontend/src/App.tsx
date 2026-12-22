@@ -1,4 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+
+import {
+  fetchAuthStatus,
+  lockAuth,
+  type AuthStatus,
+} from "./api/auth";
 
 import {
   ChatApiError,
@@ -31,6 +37,8 @@ import {
 import { useVoiceRecorder } from "./audio/useVoiceRecorder";
 import { ChatComposer } from "./components/ChatComposer";
 import { ChatThread } from "./components/ChatThread";
+import { OnboardingScreen } from "./components/OnboardingScreen";
+import { PinUnlockScreen } from "./components/PinUnlockScreen";
 import { ReviewScreen } from "./components/ReviewScreen";
 import { Sidebar, type SidebarSection } from "./components/Sidebar";
 import { StatisticsScreen } from "./components/StatisticsScreen";
@@ -45,6 +53,7 @@ function tutorMessage({ reply, examples }: ChatResponse): ChatMessage {
 
 export default function App() {
   const [activeSection, setActiveSection] = useState<SidebarSection>("home");
+  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
@@ -73,7 +82,7 @@ export default function App() {
     setSessions(Array.isArray(payload.sessions) ? payload.sessions : []);
   }
 
-  useEffect(() => {
+  const loadInitialData = useCallback(() => {
     let cancelled = false;
     void fetchCurrentSession()
       .then((payload) => {
@@ -97,6 +106,36 @@ export default function App() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchAuthStatus().then((status) => {
+      if (!cancelled && status) {
+        setAuthStatus(status);
+      }
+    });
+    const cancelData = loadInitialData();
+    return () => {
+      cancelled = true;
+      cancelData();
+    };
+  }, [loadInitialData]);
+
+  useEffect(() => {
+    function handlePageHide() {
+      if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+        navigator.sendBeacon("/api/sessions/end");
+      } else {
+        void fetch("/api/sessions/end", {
+          method: "POST",
+          keepalive: true,
+          credentials: "include",
+        }).catch(() => {});
+      }
+    }
+    window.addEventListener("pagehide", handlePageHide);
+    return () => window.removeEventListener("pagehide", handlePageHide);
   }, []);
 
   function applyApiError(err: unknown) {
@@ -253,6 +292,28 @@ export default function App() {
     }
   }
 
+  if (authStatus && !authStatus.registered) {
+    return (
+      <OnboardingScreen
+        onComplete={(status) => {
+          setAuthStatus(status);
+          loadInitialData();
+        }}
+      />
+    );
+  }
+
+  if (authStatus && !authStatus.unlocked) {
+    return (
+      <PinUnlockScreen
+        onUnlock={(status) => {
+          setAuthStatus(status);
+          loadInitialData();
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex h-screen bg-slate-50 text-slate-900">
       <Sidebar
@@ -281,11 +342,24 @@ export default function App() {
               Cambridge B2 First pronunciation practice
             </p>
           </div>
-          {activeModel && (
-            <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
-              Connected · {activeModel}
-            </span>
-          )}
+          <div className="flex items-center gap-3">
+            {activeModel && (
+              <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
+                Connected · {activeModel}
+              </span>
+            )}
+            {authStatus?.registered && authStatus?.unlocked && (
+              <button
+                type="button"
+                onClick={() => {
+                  void lockAuth().then((status) => setAuthStatus(status));
+                }}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Lock
+              </button>
+            )}
+          </div>
         </header>
 
         {activeSection === "review" ? (
@@ -294,7 +368,12 @@ export default function App() {
             onReviewed={refreshSessionList}
           />
         ) : activeSection === "statistics" ? (
-          <StatisticsScreen />
+          <StatisticsScreen
+            onDataDeleted={(payload) => {
+              applySessionPayload(payload);
+              setLastSession(null);
+            }}
+          />
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">
             <ChatThread

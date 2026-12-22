@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import random
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from typing import Protocol
 
@@ -14,6 +14,7 @@ from open_english_teacher.config import (
     DEFAULT_SETTINGS,
     Difficulty,
     DifficultySplit,
+    NativeLanguage,
     Settings,
 )
 from open_english_teacher.llm import create_openrouter_chat_model
@@ -115,8 +116,13 @@ class SentenceGenerator(Protocol):
 class LLMSentenceGenerator:
     """Generate original B2 British English practice sentences via OpenRouter."""
 
-    def __init__(self, model: BaseChatModel | None = None) -> None:
+    def __init__(
+        self,
+        model: BaseChatModel | None = None,
+        native_language_provider: Callable[[], NativeLanguage] | None = None,
+    ) -> None:
         self._model = model
+        self._native_language_provider = native_language_provider
 
     def _get_model(self) -> BaseChatModel:
         if self._model is None:
@@ -134,12 +140,23 @@ class LLMSentenceGenerator:
         recent_block = (
             "\n".join(f"- {s}" for s in recent_sentences) if recent_sentences else "- (none)"
         )
+        guidance = DIFFICULTY_GUIDANCE[difficulty]
+        if (
+            difficulty == "hard"
+            and self._native_language_provider is not None
+            and self._native_language_provider() == "italian"
+        ):
+            guidance = (
+                f"{guidance} Include British English sounds that are challenging for "
+                "Italian speakers (such as /θ/, /ð/, /ɪ/ vs /iː/, /h/, /ʌ/ vs /æ/, or "
+                "non-rhotic /r/)."
+            )
         prompt_text = load_prompt(
             "generate_exercise_phrase",
             level=level,
             topic=topic,
             difficulty=difficulty,
-            difficulty_guidance=DIFFICULTY_GUIDANCE[difficulty],
+            difficulty_guidance=guidance,
             recent_sentences=recent_block,
         )
         response = self._get_model().invoke([HumanMessage(content=prompt_text)])

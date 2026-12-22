@@ -217,3 +217,54 @@ class StatisticsResponse(BaseModel):
     topics: list[TopicProgressItem]
     missing_topics: list[str]
     difficult_words: list[DifficultWordItem]
+
+
+class AuthStatusResponse(BaseModel):
+    """Response payload for GET /api/auth/status and POST /api/auth/setup|lock."""
+
+    registered: bool
+    unlocked: bool
+    native_language: Literal["unspecified", "italian", "generic"]
+    keep_data: bool
+    reset_pin_configured: bool
+
+
+class AuthSetupRequest(BaseModel):
+    """Request payload for POST /api/auth/setup."""
+
+    pin: str
+    native_language: Literal["italian", "generic"]
+    keep_data: bool = True
+
+
+class AuthUnlockRequest(BaseModel):
+    """Request payload for POST /api/auth/unlock."""
+
+    pin: str
+
+
+class AuthResetPinRequest(BaseModel):
+    """Request payload for POST /api/auth/reset-pin."""
+
+    reset_pin: str
+    new_pin: str
+
+
+class AuthUnlockResponse(AuthStatusResponse):
+    """Response payload for POST /api/auth/unlock and POST /api/auth/reset-pin."""
+
+    pin_reset: bool = False
+
+
+class UserSettingsResponse(BaseModel):
+    """Response payload for GET/PATCH /api/user/settings."""
+
+    native_language: Literal["unspecified", "italian", "generic"]
+    keep_data: bool
+
+
+class UserSettingsUpdateRequest(BaseModel):
+    """Request payload for PATCH /api/user/settings."""
+
+    native_language: Literal["unspecified", "italian", "generic"] | None = None
+    keep_data: bool | None = None

@@ -27,8 +27,9 @@ class SessionStore:
     """Manages SQLite `sessions` rows and `data/sessions/session_<id>.jsonl` transcripts."""
 
     def __init__(self, data_dir: Path | str = Path("data")) -> None:
-        self.db_path = Path(data_dir) / "app.db"
-        self.sessions_dir = Path(data_dir) / "sessions"
+        self.data_dir = Path(data_dir)
+        self.db_path = self.data_dir / "app.db"
+        self.sessions_dir = self.data_dir / "sessions"
         init_db(self.db_path)
         self.sessions_dir.mkdir(parents=True, exist_ok=True)
         self._ensure_default_user()
@@ -67,6 +68,96 @@ class SessionStore:
         ]
         return compute_active_minutes(timestamps)
 
+    def _is_keep_data_enabled(self, conn: sqlite3.Connection) -> bool:
+        row = conn.execute("SELECT keep_data FROM users ORDER BY id ASC LIMIT 1").fetchone()
+        if row is None:
+            return True
+        return int(row["keep_data"]) == 1
+
+    def _has_open_sessions(self, conn: sqlite3.Connection) -> bool:
+        row = conn.execute("SELECT 1 FROM sessions WHERE ended_at IS NULL LIMIT 1").fetchone()
+        return row is not None
+
+    def _unlink_audio_path(self, audio_path: str | None) -> None:
+        if not audio_path:
+            return
+        candidate = Path(audio_path)
+        if not candidate.is_absolute():
+            # Handle both "audio/foo.wav" (relative to data_dir) and "data/audio/foo.wav".
+            if candidate.parts and candidate.parts[0] == "data" and self.data_dir.name != "data":
+                candidate = self.data_dir / Path(*candidate.parts[1:])
+            elif candidate.parts and candidate.parts[0] == "data":
+                candidate = self.data_dir.parent / candidate
+            else:
+                candidate = self.data_dir / candidate
+        try:
+            resolved = candidate.resolve()
+            data_root = self.data_dir.resolve()
+            if data_root in resolved.parents and resolved.is_file():
+                resolved.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    def _unlink_all_audio_wavs(self) -> None:
+        audio_dir = self.data_dir / "audio"
+        if not audio_dir.is_dir():
+            return
+        for wav in audio_dir.glob("*.wav"):
+            wav.unlink(missing_ok=True)
+
+    def purge_ended_session_personal_data(
+        self,
+        session_id: int,
+        *,
+        unlink_all_audio_if_no_open: bool = True,
+    ) -> None:
+        """Remove transcripts, audio, and personal log payloads for an ended session."""
+        for event in self._read_session_events(session_id):
+            audio_val = event.get("audio_path")
+            if isinstance(audio_val, str):
+                self._unlink_audio_path(audio_val)
+
+        logs_dir = self.data_dir / "logs"
+        word_perf_path = logs_dir / "word_performance.jsonl"
+        if word_perf_path.is_file():
+            kept_lines: list[str] = []
+            for raw_line in word_perf_path.read_text(encoding="utf-8").split("\n"):
+                if not raw_line.strip():
+                    continue
+                entry = json.loads(raw_line)
+                if entry.get("session_id") == session_id:
+                    audio_val = entry.get("audio_path")
+                    if isinstance(audio_val, str):
+                        self._unlink_audio_path(audio_val)
+                    entry["sentence"] = ""
+                    entry["audio_path"] = None
+                kept_lines.append(json.dumps(entry, ensure_ascii=False))
+            word_perf_path.write_text(
+                "\n".join(kept_lines) + ("\n" if kept_lines else ""),
+                encoding="utf-8",
+            )
+
+        agent_calls_path = logs_dir / "agent_calls.jsonl"
+        if agent_calls_path.is_file():
+            kept_calls: list[str] = []
+            for raw_line in agent_calls_path.read_text(encoding="utf-8").split("\n"):
+                if not raw_line.strip():
+                    continue
+                entry = json.loads(raw_line)
+                if entry.get("session_id") != session_id:
+                    kept_calls.append(json.dumps(entry, ensure_ascii=False))
+            agent_calls_path.write_text(
+                "\n".join(kept_calls) + ("\n" if kept_calls else ""),
+                encoding="utf-8",
+            )
+
+        self._session_file(session_id).unlink(missing_ok=True)
+
+        if unlink_all_audio_if_no_open:
+            with self._connect() as conn:
+                if not self._has_open_sessions(conn):
+                    self._unlink_all_audio_wavs()
+
     def _close_open_sessions(
         self, conn: sqlite3.Connection, *, exclude_id: int | None = None
     ) -> None:
@@ -75,11 +166,53 @@ class SessionStore:
         open_rows = conn.execute(
             "SELECT id FROM sessions WHERE ended_at IS NULL AND id IS NOT ?", (exclude_id,)
         ).fetchall()
+        closed_ids: list[int] = []
         for row in open_rows:
+            sid = int(row["id"])
             conn.execute(
                 "UPDATE sessions SET ended_at = ?, minutes_active = ? WHERE id = ?",
-                (now, self._compute_session_minutes(row["id"]), row["id"]),
+                (now, self._compute_session_minutes(sid), sid),
             )
+            closed_ids.append(sid)
+
+        if closed_ids and not self._is_keep_data_enabled(conn):
+            for sid in closed_ids:
+                self.purge_ended_session_personal_data(sid, unlink_all_audio_if_no_open=False)
+            if not self._has_open_sessions(conn):
+                self._unlink_all_audio_wavs()
+
+    def end_active_session(self) -> None:
+        """Close any currently open session and apply keep_data=0 cleanup if configured."""
+        with self._connect() as conn:
+            self._close_open_sessions(conn)
+
+    def purge_closed_sessions_personal_data(self) -> None:
+        """Purge personal data for all already-ended sessions."""
+        with self._connect() as conn:
+            rows = conn.execute("SELECT id FROM sessions WHERE ended_at IS NOT NULL").fetchall()
+            has_open = self._has_open_sessions(conn)
+        for row in rows:
+            self.purge_ended_session_personal_data(
+                int(row["id"]), unlink_all_audio_if_no_open=False
+            )
+        if not has_open:
+            self._unlink_all_audio_wavs()
+
+    def delete_all_personal_data(self) -> SessionRecord:
+        """Delete all personal audio, transcripts, logs, and practice DB rows, keeping user."""
+        self._unlink_all_audio_wavs()
+        for session_file in self.sessions_dir.glob("session_*.jsonl"):
+            session_file.unlink(missing_ok=True)
+        logs_dir = self.data_dir / "logs"
+        if logs_dir.is_dir():
+            for log_file in logs_dir.glob("*.jsonl"):
+                log_file.unlink(missing_ok=True)
+
+        with self._connect() as conn:
+            conn.execute("DELETE FROM sentences")
+            conn.execute("DELETE FROM sessions")
+            conn.execute("DELETE FROM words")
+            return self._create_open_session(conn)
 
     def _create_open_session(self, conn: sqlite3.Connection) -> SessionRecord:
         user = conn.execute("SELECT id FROM users ORDER BY id ASC LIMIT 1").fetchone()

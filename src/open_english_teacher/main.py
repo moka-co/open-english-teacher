@@ -3,12 +3,17 @@
 from functools import cache
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from langchain_core.language_models.chat_models import BaseChatModel
 from langgraph.graph.state import CompiledStateGraph
 
 from open_english_teacher.agent import build_tutor_graph, create_generate_exercise_phrase_tool
+from open_english_teacher.api.routes_auth import (
+    create_auth_router,
+    extract_session_token,
+)
 from open_english_teacher.api.routes_chat import create_chat_router
 from open_english_teacher.api.routes_events import create_events_router
 from open_english_teacher.api.routes_review import create_review_router
@@ -27,6 +32,7 @@ from open_english_teacher.practice import (
 )
 from open_english_teacher.pronunciation import PronunciationChecker, build_default_checker
 from open_english_teacher.sessions import SessionStore
+from open_english_teacher.users import AuthSessionManager, UserStore
 from open_english_teacher.voice.transcription import SpokenTranscriber, WhisperSpokenTranscriber
 from open_english_teacher.voice.tts import EdgeTtsSynthesizer, SpeechSynthesizer
 from open_english_teacher.words import WordStore
@@ -55,13 +61,20 @@ def create_app(
     )
 
     event_logger = EventLogger(data_dir=data_dir)
+    user_store = UserStore(data_dir=data_dir)
+    auth_manager = AuthSessionManager()
     session_store = SessionStore(data_dir=data_dir)
     sentence_store = SentenceStore(data_dir=data_dir)
     word_store = WordStore(data_dir=data_dir)
+
+    def _native_language():
+        return user_store.get_or_create_user().native_language
+
     practice_service = PracticeService(
         sentence_store=sentence_store,
         session_store=session_store,
-        generator=sentence_generator or LLMSentenceGenerator(),
+        generator=sentence_generator
+        or LLMSentenceGenerator(native_language_provider=_native_language),
         settings=settings,
     )
     practice_tool = create_generate_exercise_phrase_tool(practice_service)
@@ -71,9 +84,46 @@ def create_app(
         return (
             tutor_graph
             if tutor_graph is not None
-            else build_tutor_graph(model=tutor_model, tools=[practice_tool])
+            else build_tutor_graph(
+                model=tutor_model,
+                tools=[practice_tool],
+                native_language_provider=_native_language,
+            )
         )
 
+    @application.middleware("http")
+    async def require_pin_unlock(request: Request, call_next):
+        path = request.url.path
+        if (
+            request.method != "OPTIONS"
+            and path.startswith("/api/")
+            and path != "/api/status"
+            and not path.startswith("/api/auth/")
+        ):
+            user = user_store.get_or_create_user()
+            if user.is_registered and not auth_manager.is_valid(extract_session_token(request)):
+                return JSONResponse(
+                    status_code=401,
+                    content={
+                        "detail": {
+                            "message": "App is locked. Enter your PIN to continue.",
+                            "tip": (
+                                "Unlock with your PIN, or set RESET_PIN in .env "
+                                "to reset a forgotten PIN."
+                            ),
+                        }
+                    },
+                )
+        return await call_next(request)
+
+    application.include_router(
+        create_auth_router(
+            user_store=user_store,
+            auth_manager=auth_manager,
+            session_store=session_store,
+            settings=settings,
+        )
+    )
     application.include_router(create_status_router(model_name=model_name))
     application.include_router(
         create_chat_router(
