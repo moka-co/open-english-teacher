@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langgraph.graph.state import CompiledStateGraph
 
+from open_english_teacher.agent import bind_session_id
 from open_english_teacher.api.schemas import ChatMessageInput
 from open_english_teacher.llm import OpenRouterConfigError
 from open_english_teacher.logging import AgentCallEvent, EventLogger
@@ -69,7 +70,8 @@ def run_tutor_turn(
     """Ask the tutor, log the call, and return its reply and any pronunciation examples."""
     start = perf_counter()
     try:
-        reply = get_graph().invoke({"messages": messages})["messages"][-1]
+        with bind_session_id(session_id):
+            reply = get_graph().invoke({"messages": messages})["messages"][-1]
     except Exception as exc:
         raise chat_http_error(exc) from exc
 

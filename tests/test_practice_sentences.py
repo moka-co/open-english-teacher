@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+import random
+from pathlib import Path
+
+import pytest
+
+from open_english_teacher.config import DifficultySplit, load_themes
+from open_english_teacher.practice import (
+    PracticeService,
+    SentenceStore,
+    resolve_topic,
+    select_next_difficulty,
+    select_next_topic,
+)
+from open_english_teacher.sessions import SessionStore
+
+
+class _FakeSentenceGenerator:
+    def __init__(self, responses: list[str]) -> None:
+        self._responses = list(responses)
+        self.calls: list[dict[str, object]] = []
+
+    def generate(
+        self,
+        *,
+        topic: str,
+        difficulty: str,
+        recent_sentences: list[str] | tuple[str, ...],
+        level: str = "B2 First",
+    ) -> str:
+        self.calls.append(
+            {
+                "topic": topic,
+                "difficulty": difficulty,
+                "recent_sentences": list(recent_sentences),
+                "level": level,
+            }
+        )
+        return self._responses.pop(0)
+
+
+def test_resolve_topic_when_exact_or_unique_keyword_given_returns_canonical_b2_theme() -> None:
+    # Arrange
+    themes = load_themes()
+
+    # Act
+    by_keyword = resolve_topic("travel", themes)
+    by_case = resolve_topic("THE ENVIRONMENT", themes)
+
+    # Assert
+    assert by_keyword == "travel and holidays"
+    assert by_case == "the environment"
+
+
+def test_resolve_topic_when_unknown_theme_given_raises_value_error() -> None:
+    # Arrange
+    themes = load_themes()
+
+    # Act / Assert
+    with pytest.raises(ValueError):
+        resolve_topic("quantum physics", themes)
+
+
+def test_select_next_topic_when_counts_differ_picks_most_remaining_and_alternates_last_topic() -> (
+    None
+):
+    # Arrange
+    themes = ["travel and holidays", "the environment", "education"]
+    learned_counts = {
+        "travel and holidays": {"easy": 10, "medium": 20, "hard": 29},  # 1 remaining
+        "the environment": {"easy": 0, "medium": 0, "hard": 0},  # 60 remaining
+        "education": {"easy": 0, "medium": 0, "hard": 0},  # 60 remaining
+    }
+    split = DifficultySplit(easy=10, medium=20, hard=30)
+
+    # Act
+    picked = select_next_topic(
+        themes,
+        learned_counts,
+        split,
+        last_topic="the environment",
+        rng=random.Random(42),
+    )
+
+    # Assert
+    assert picked == "education"
+
+
+def test_select_next_difficulty_when_easy_and_medium_complete_picks_hard() -> None:
+    # Arrange
+    learned = {"easy": 10, "medium": 20, "hard": 5}
+    split = DifficultySplit(easy=10, medium=20, hard=30)
+
+    # Act
+    picked = select_next_difficulty(learned, split, rng=random.Random(42))
+
+    # Assert
+    assert picked == "hard"
+
+
+def test_generate_and_save_sentence_when_recent_sentences_exist_passes_them_and_retries_duplicates(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    session_store = SessionStore(data_dir=tmp_path)
+    session = session_store.get_or_create_active_session()
+    sentence_store = SentenceStore(data_dir=tmp_path)
+    sentence_store.create_sentence(
+        session_id=session.id,
+        topic="travel and holidays",
+        text="We booked a quiet hotel near the station.",
+        difficulty="easy",
+    )
+    fake_gen = _FakeSentenceGenerator(
+        [
+            "We booked a quiet hotel near the station.",
+            "The train arrived on time despite the heavy rain.",
+        ]
+    )
+    service = PracticeService(
+        sentence_store=sentence_store,
+        session_store=session_store,
+        generator=fake_gen,
+    )
+
+    # Act
+    saved = service.generate_and_save_sentence(
+        session_id=session.id,
+        topic="travel",
+        difficulty="easy",
+    )
+
+    # Assert
+    assert len(fake_gen.calls) == 2
+    assert "We booked a quiet hotel near the station." in fake_gen.calls[0]["recent_sentences"]
+    assert saved.text == "The train arrived on time despite the heavy rain."
+    assert saved.passed == 0
+    assert saved.review_step is None
+    active = sentence_store.get_active_sentence(session.id)
+    assert active is not None
+    assert active.id == saved.id

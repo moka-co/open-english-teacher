@@ -42,4 +42,7 @@ class WordPerformanceEvent(BaseModel):
     sentence: str
     word_scores: dict[str, float]
     audio_path: str | None = None
+    sentence_id: int | None = None
+    topic: str | None = None
+    attempt: int | None = None
     timestamp: str = Field(default_factory=utc_now_iso)

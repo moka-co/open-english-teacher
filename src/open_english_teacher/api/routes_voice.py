@@ -18,6 +18,7 @@ from open_english_teacher.api.schemas import (
     VoiceTranscribeResponse,
 )
 from open_english_teacher.logging import EventLogger, UserActionEvent, WordPerformanceEvent
+from open_english_teacher.practice import PracticeService, is_attempt_on_sentence
 from open_english_teacher.prompts import load_prompt
 from open_english_teacher.pronunciation import (
     PronunciationChecker,
@@ -80,6 +81,7 @@ def create_voice_router(
     pronunciation_checker: PronunciationChecker | None = None,
     spoken_transcriber: SpokenTranscriber | None = None,
     speech_synthesizer: SpeechSynthesizer | None = None,
+    practice_service: PracticeService | None = None,
 ) -> APIRouter:
     """Create the router for multimodal voice chat endpoints."""
     router = APIRouter()
@@ -135,13 +137,38 @@ def create_voice_router(
         session_id = request.session_id
         trimmed_wav = decode_recording(request.audio_base64)
         audio_path = save_audio_recording(trimmed_wav, data_dir=data_dir)
+        active_sentence = (
+            practice_service.sentence_store.get_active_sentence(session_id)
+            if practice_service is not None and session_id is not None
+            else None
+        )
         report = PronunciationReport(status="unavailable")
         if pronunciation_checker is not None:
             tutor_message = next(
                 (m.content for m in reversed(request.messages) if m.role == "assistant"), None
             )
+            if tutor_message is None and active_sentence is not None:
+                tutor_message = active_sentence.text
             report = pronunciation_checker.check(trimmed_wav, tutor_message=tutor_message)
+        practice_note: str | None = None
         if report.status == "checked":
+            sentence_id_for_log: int | None = None
+            topic_for_log: str | None = None
+            attempt_for_log: int | None = None
+            if (
+                practice_service is not None
+                and session_id is not None
+                and active_sentence is not None
+                and is_attempt_on_sentence(active_sentence.text, report.words)
+            ):
+                outcome, practice_note = practice_service.evaluate_attempt(
+                    session_id=session_id,
+                    sentence=active_sentence,
+                    report=report,
+                )
+                sentence_id_for_log = active_sentence.id
+                topic_for_log = active_sentence.topic
+                attempt_for_log = outcome.attempt_number
             event_logger.log_word_performance(
                 WordPerformanceEvent(
                     session_id=session_id,
@@ -153,10 +180,16 @@ def create_voice_router(
                         if score.error is not None
                     },
                     audio_path=audio_path,
+                    sentence_id=sentence_id_for_log,
+                    topic=topic_for_log,
+                    attempt=attempt_for_log,
                 )
             )
 
-        voice_prompt = f"{load_prompt('voice_turn', level='B2 First')}\n\n{format_report(report)}"
+        voice_prompt = (
+            f"{load_prompt('voice_turn', level='B2 First')}\n\n"
+            f"{format_report(report, practice_note=practice_note)}"
+        )
         audio_message = build_audio_human_message(trimmed_wav, prompt_text=voice_prompt)
         event_logger.log_user_action(
             UserActionEvent(

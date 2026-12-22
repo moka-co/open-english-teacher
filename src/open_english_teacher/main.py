@@ -5,16 +5,24 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from langchain_core.language_models.chat_models import BaseChatModel
 from langgraph.graph.state import CompiledStateGraph
 
-from open_english_teacher.agent import build_tutor_graph
+from open_english_teacher.agent import build_tutor_graph, create_generate_exercise_phrase_tool
 from open_english_teacher.api.routes_chat import create_chat_router
 from open_english_teacher.api.routes_events import create_events_router
 from open_english_teacher.api.routes_sessions import create_sessions_router
 from open_english_teacher.api.routes_status import create_status_router
 from open_english_teacher.api.routes_voice import create_voice_router
+from open_english_teacher.config import DEFAULT_SETTINGS, Settings
 from open_english_teacher.llm import DEFAULT_OPENROUTER_MODEL
 from open_english_teacher.logging import EventLogger
+from open_english_teacher.practice import (
+    LLMSentenceGenerator,
+    PracticeService,
+    SentenceGenerator,
+    SentenceStore,
+)
 from open_english_teacher.pronunciation import PronunciationChecker, build_default_checker
 from open_english_teacher.sessions import SessionStore
 from open_english_teacher.voice.transcription import SpokenTranscriber, WhisperSpokenTranscriber
@@ -24,6 +32,9 @@ from open_english_teacher.voice.tts import EdgeTtsSynthesizer, SpeechSynthesizer
 def create_app(
     *,
     tutor_graph: CompiledStateGraph | None = None,
+    tutor_model: BaseChatModel | None = None,
+    sentence_generator: SentenceGenerator | None = None,
+    settings: Settings = DEFAULT_SETTINGS,
     model_name: str = DEFAULT_OPENROUTER_MODEL,
     data_dir: Path | str = Path("data"),
     pronunciation_checker: PronunciationChecker | None = None,
@@ -42,10 +53,22 @@ def create_app(
 
     event_logger = EventLogger(data_dir=data_dir)
     session_store = SessionStore(data_dir=data_dir)
+    sentence_store = SentenceStore(data_dir=data_dir)
+    practice_service = PracticeService(
+        sentence_store=sentence_store,
+        session_store=session_store,
+        generator=sentence_generator or LLMSentenceGenerator(),
+        settings=settings,
+    )
+    practice_tool = create_generate_exercise_phrase_tool(practice_service)
 
     @cache
     def get_graph() -> CompiledStateGraph:
-        return tutor_graph if tutor_graph is not None else build_tutor_graph()
+        return (
+            tutor_graph
+            if tutor_graph is not None
+            else build_tutor_graph(model=tutor_model, tools=[practice_tool])
+        )
 
     application.include_router(create_status_router(model_name=model_name))
     application.include_router(
@@ -70,6 +93,7 @@ def create_app(
             pronunciation_checker=pronunciation_checker,
             spoken_transcriber=spoken_transcriber,
             speech_synthesizer=speech_synthesizer,
+            practice_service=practice_service,
         )
     )
     return application

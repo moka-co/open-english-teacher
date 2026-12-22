@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from open_english_teacher.config import DEFAULT_WRONG_WORD_THRESHOLD
+from open_english_teacher.pronunciation.blocks import group_wrong_words
 from open_english_teacher.pronunciation.dictionary import DICTIONARY_PATH, BritfoneDictionary
 from open_english_teacher.pronunciation.llm_steps import LLMTranscriber, Transcriber
 from open_english_teacher.pronunciation.models import PronunciationReport, WordScore
@@ -51,26 +52,39 @@ class PronunciationChecker:
         return PronunciationReport(status="checked", sentence=sentence, words=words)
 
 
-def _verdict(score: WordScore) -> str:
+def _verdict(score: WordScore, *, deferred: bool = False) -> str:
     if score.error is None:
         return f"- {score.word}: NOT CHECKED (not in the dictionary)"
     if score.wrong:
+        if deferred:
+            return f"- {score.word}: DEFERRED (later block — do not mention or praise yet)"
         heard = f"heard /{score.heard}/" if score.heard else "not heard"
         return f"- {score.word}: MISPRONOUNCED (expected /{score.expected}/, {heard})"
     return f"- {score.word}: OK"
 
 
-def format_report(report: PronunciationReport) -> str:
+def format_report(report: PronunciationReport, *, practice_note: str | None = None) -> str:
     """Describe the result in the text sent to the tutor with the student's audio."""
     if report.status == "checked":
-        header = f'Pronunciation check by the phonetic model, scored as: "{report.sentence}"'
-        return "\n".join([header, *(_verdict(score) for score in report.words)])
+        blocks = group_wrong_words(report.words)
+        active_wrong = set(blocks[0].wrong_indices) if blocks else set()
+        lines = [f'Pronunciation check by the phonetic model, scored as: "{report.sentence}"']
+        if blocks:
+            lines.append(f'Active correction block (1 of {len(blocks)}): "{blocks[0].text}"')
+        for index, score in enumerate(report.words):
+            lines.append(_verdict(score, deferred=score.wrong and index not in active_wrong))
+        if practice_note:
+            lines.extend(["", practice_note])
+        return "\n".join(lines)
     reason = (
         "not available for this recording"
         if report.status == "unavailable"
         else "no English speech to score"
     )
-    return f"Pronunciation check: {reason}. Do not judge or praise the student's pronunciation."
+    base = f"Pronunciation check: {reason}. Do not judge or praise the student's pronunciation."
+    if practice_note:
+        return f"{base}\n\n{practice_note}"
+    return base
 
 
 def build_default_checker(

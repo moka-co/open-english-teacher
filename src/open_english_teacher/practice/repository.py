@@ -1,0 +1,236 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from open_english_teacher.config import Difficulty
+from open_english_teacher.db import init_db
+from open_english_teacher.logging.events import utc_now_iso
+from open_english_teacher.practice.models import (
+    FIRST_REVIEW_HOURS,
+    RECENT_SENTENCES_LIMIT,
+    SentenceRecord,
+)
+
+
+class SentenceStore:
+    """SQLite repository for practice sentences and session attempt counts."""
+
+    def __init__(self, data_dir: Path | str = Path("data")) -> None:
+        self.data_dir = Path(data_dir)
+        self.db_path = self.data_dir / "app.db"
+        self.sessions_dir = self.data_dir / "sessions"
+        init_db(self.db_path)
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    @staticmethod
+    def _row_to_record(row: sqlite3.Row) -> SentenceRecord:
+        return SentenceRecord(
+            id=row["id"],
+            session_id=row["session_id"],
+            topic=row["topic"],
+            text=row["text"],
+            difficulty=row["difficulty"],
+            passed=row["passed"],
+            wrong_words=row["wrong_words"],
+            review_step=row["review_step"],
+            next_review_at=row["next_review_at"],
+            created_at=row["created_at"],
+        )
+
+    def create_sentence(
+        self,
+        *,
+        session_id: int,
+        topic: str,
+        text: str,
+        difficulty: Difficulty,
+        created_at: str | None = None,
+    ) -> SentenceRecord:
+        timestamp = created_at or utc_now_iso()
+        with self._connect() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO sentences (session_id, topic, text, difficulty, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (session_id, topic, text, difficulty, timestamp),
+            )
+            sentence_id = cursor.lastrowid
+            assert sentence_id is not None
+            row = conn.execute(
+                "SELECT * FROM sentences WHERE id = ?",
+                (sentence_id,),
+            ).fetchone()
+            assert row is not None
+            return self._row_to_record(row)
+
+    def get_sentence(self, sentence_id: int) -> SentenceRecord | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM sentences WHERE id = ?",
+                (sentence_id,),
+            ).fetchone()
+            return self._row_to_record(row) if row is not None else None
+
+    def get_active_sentence(self, session_id: int) -> SentenceRecord | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM sentences
+                WHERE session_id = ?
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (session_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            record = self._row_to_record(row)
+            if record.passed == 0 and record.review_step is None:
+                return record
+            return None
+
+    def list_recent_sentences(
+        self,
+        *,
+        topic: str | None = None,
+        limit: int = RECENT_SENTENCES_LIMIT,
+    ) -> list[str]:
+        with self._connect() as conn:
+            if topic is not None:
+                rows = conn.execute(
+                    """
+                    SELECT text FROM sentences
+                    WHERE topic = ?
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (topic, limit * 2),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT text FROM sentences
+                    ORDER BY id DESC
+                    LIMIT ?
+                    """,
+                    (limit * 2,),
+                ).fetchall()
+        seen: set[str] = set()
+        unique: list[str] = []
+        for row in rows:
+            text = str(row["text"])
+            if text not in seen:
+                seen.add(text)
+                unique.append(text)
+                if len(unique) >= limit:
+                    break
+        return unique
+
+    def get_learned_counts(self) -> dict[str, dict[Difficulty, int]]:
+        counts: dict[str, dict[Difficulty, int]] = {}
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT topic, difficulty, COUNT(*) AS cnt
+                FROM sentences
+                WHERE passed = 1
+                GROUP BY topic, difficulty
+                """
+            ).fetchall()
+        for row in rows:
+            topic = str(row["topic"])
+            difficulty: Difficulty = row["difficulty"]
+            counts.setdefault(topic, {})[difficulty] = int(row["cnt"])
+        return counts
+
+    def get_last_topic(self) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT topic FROM sentences ORDER BY id DESC LIMIT 1").fetchone()
+            return str(row["topic"]) if row is not None else None
+
+    def mark_passed(self, sentence_id: int) -> SentenceRecord:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE sentences
+                SET passed = 1, wrong_words = NULL, review_step = NULL, next_review_at = NULL
+                WHERE id = ?
+                """,
+                (sentence_id,),
+            )
+            row = conn.execute(
+                "SELECT * FROM sentences WHERE id = ?",
+                (sentence_id,),
+            ).fetchone()
+            assert row is not None
+            return self._row_to_record(row)
+
+    def update_wrong_words(self, sentence_id: int, wrong_words: list[str]) -> SentenceRecord:
+        serialized = json.dumps(wrong_words) if wrong_words else None
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE sentences SET wrong_words = ? WHERE id = ?",
+                (serialized, sentence_id),
+            )
+            row = conn.execute(
+                "SELECT * FROM sentences WHERE id = ?",
+                (sentence_id,),
+            ).fetchone()
+            assert row is not None
+            return self._row_to_record(row)
+
+    def move_to_review(
+        self,
+        sentence_id: int,
+        wrong_words: list[str],
+        *,
+        now: datetime | None = None,
+    ) -> SentenceRecord:
+        base = (now or datetime.now(UTC)).astimezone(UTC).replace(microsecond=0)
+        next_review = (
+            (base + timedelta(hours=FIRST_REVIEW_HOURS)).isoformat().replace("+00:00", "Z")
+        )
+        serialized = json.dumps(wrong_words)
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE sentences
+                SET review_step = 0, next_review_at = ?, wrong_words = ?
+                WHERE id = ?
+                """,
+                (next_review, serialized, sentence_id),
+            )
+            row = conn.execute(
+                "SELECT * FROM sentences WHERE id = ?",
+                (sentence_id,),
+            ).fetchone()
+            assert row is not None
+            return self._row_to_record(row)
+
+    def count_attempts(self, session_id: int, sentence_id: int) -> int:
+        log_path = self.sessions_dir / f"session_{session_id}.jsonl"
+        if not log_path.is_file():
+            return 0
+        count = 0
+        for line in log_path.read_text(encoding="utf-8").split("\n"):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            try:
+                event = json.loads(stripped)
+            except json.JSONDecodeError:
+                continue
+            if (
+                event.get("event_type") == "word-performance"
+                and event.get("sentence_id") == sentence_id
+            ):
+                count += 1
+        return count
