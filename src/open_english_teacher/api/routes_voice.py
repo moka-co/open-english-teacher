@@ -149,7 +149,12 @@ def create_voice_router(
         selected_topic = resolve_selected_topic(request.topic, settings)
         trimmed_wav = decode_recording(request.audio_base64)
         audio_path = save_audio_recording(trimmed_wav, data_dir=data_dir)
-        active_sentence = (
+        active_review_sentence = (
+            practice_service.get_active_review_sentence(session_id)
+            if practice_service is not None and session_id is not None
+            else None
+        )
+        active_sentence = active_review_sentence or (
             practice_service.sentence_store.get_active_sentence(session_id)
             if practice_service is not None and session_id is not None
             else None
@@ -168,7 +173,25 @@ def create_voice_router(
             sentence_id_for_log: int | None = None
             topic_for_log: str | None = None
             attempt_for_log: int | None = None
+            source_for_log: str | None = None
             if (
+                practice_service is not None
+                and session_id is not None
+                and active_review_sentence is not None
+                and is_attempt_on_sentence(active_review_sentence.text, report.words)
+            ):
+                review_outcome = practice_service.evaluate_review_attempt(
+                    sentence=active_review_sentence,
+                    report=report,
+                )
+                practice_note = review_outcome.feedback
+                sentence_id_for_log = active_review_sentence.id
+                topic_for_log = active_review_sentence.topic
+                attempt_for_log = review_outcome.attempt_today
+                source_for_log = "review"
+                if review_outcome.outcome in ("advanced", "completed", "stepped_back"):
+                    practice_service._active_review_by_session.pop(session_id, None)
+            elif (
                 practice_service is not None
                 and session_id is not None
                 and active_sentence is not None
@@ -182,6 +205,7 @@ def create_voice_router(
                 sentence_id_for_log = active_sentence.id
                 topic_for_log = active_sentence.topic
                 attempt_for_log = outcome.attempt_number
+                source_for_log = "practice"
             event_logger.log_word_performance(
                 WordPerformanceEvent(
                     session_id=session_id,
@@ -196,6 +220,7 @@ def create_voice_router(
                     sentence_id=sentence_id_for_log,
                     topic=topic_for_log,
                     attempt=attempt_for_log,
+                    source=source_for_log,
                 )
             )
 

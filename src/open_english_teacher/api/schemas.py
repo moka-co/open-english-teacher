@@ -107,3 +107,50 @@ class VoiceChatResponse(BaseModel):
         if self.examples is None:
             data.pop("examples", None)
         return data
+
+
+class ReviewCardItem(BaseModel):
+    """One due review flashcard."""
+
+    id: int
+    topic: str
+    text: str
+    difficulty: Difficulty
+    wrong_words: list[str]
+    review_step: int
+    interval_label: str
+    next_review_at: str
+    attempts_today: int
+    max_attempts_per_day: int
+    remaining_attempts_today: int
+
+
+class ReviewQueueResponse(BaseModel):
+    """Response payload for GET /api/review/due."""
+
+    due_cards: list[ReviewCardItem]
+    upcoming_count: int
+    next_due_at: str | None = None
+
+
+class ReviewAttemptRequest(BaseModel):
+    """Request payload for POST /api/review/{sentence_id}/attempt."""
+
+    audio_base64: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    session_id: int | None = None
+
+
+class ReviewAttemptResponse(BaseModel):
+    """Response payload for POST /api/review/{sentence_id}/attempt."""
+
+    card_id: int
+    passed: bool
+    outcome: Literal["advanced", "completed", "retry", "stepped_back", "unscored"]
+    feedback: str
+    audio_path: str
+    pronunciation_status: Literal["checked", "no_english", "unavailable"]
+    words: list[WordScore] = Field(default_factory=list)
+    examples: list[str] = Field(default_factory=list)
+    attempt_today: int
+    remaining_attempts_today: int
+    updated_card: ReviewCardItem | None = None

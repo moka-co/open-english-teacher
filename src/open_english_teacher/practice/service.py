@@ -18,12 +18,18 @@ from open_english_teacher.config import (
 )
 from open_english_teacher.llm import create_openrouter_chat_model
 from open_english_teacher.practice.models import (
+    MAX_REVIEW_ATTEMPTS_PER_DAY,
     MAX_SENTENCE_TRIES,
+    REVIEW_INTERVAL_HOURS,
+    REVIEW_SESSION_MIX_RATIO,
     AttemptOutcome,
+    ReviewOutcome,
     SentenceRecord,
+    review_step_label,
 )
 from open_english_teacher.practice.repository import SentenceStore
 from open_english_teacher.prompts import load_prompt
+from open_english_teacher.pronunciation import group_wrong_words
 from open_english_teacher.pronunciation.models import PronunciationReport, WordScore
 from open_english_teacher.pronunciation.scoring import WORD_PATTERN
 from open_english_teacher.sessions import SessionStore
@@ -165,6 +171,22 @@ def is_full_sentence_spoken(expected_text: str, words: Sequence[WordScore]) -> b
     return all(any(sw == ew for sw in spoken_iter) for ew in expected_words)
 
 
+def should_pick_due_review(
+    *,
+    has_due_reviews: bool,
+    has_new_remaining: bool,
+    rng: random.Random | None = None,
+    review_ratio: float = REVIEW_SESSION_MIX_RATIO,
+) -> bool:
+    """Return True when the next exercise should be a due review card (70/30 mix)."""
+    if not has_due_reviews:
+        return False
+    if not has_new_remaining:
+        return True
+    chooser = rng or random
+    return chooser.random() < review_ratio
+
+
 class PracticeService:
     """Coordinates sentence selection, generation, persistence, and 3-try evaluation."""
 
@@ -182,6 +204,58 @@ class PracticeService:
         self.generator = generator
         self.settings = settings
         self.rng = rng
+        self._active_review_by_session: dict[int, int] = {}
+
+    def get_active_review_sentence(self, session_id: int) -> SentenceRecord | None:
+        sentence_id = self._active_review_by_session.get(session_id)
+        if sentence_id is None:
+            return None
+        for card in self.sentence_store.list_due_reviews():
+            if card.id == sentence_id:
+                return card
+        self._active_review_by_session.pop(session_id, None)
+        return None
+
+    def next_exercise_sentence(
+        self,
+        *,
+        session_id: int | None = None,
+        topic: str | None = None,
+        difficulty: Difficulty | None = None,
+        level: str = "B2 First",
+        now: datetime | None = None,
+    ) -> tuple[SentenceRecord, bool]:
+        target_session_id = (
+            session_id
+            if session_id is not None
+            else self.session_store.get_or_create_active_session().id
+        )
+        if topic is None and difficulty is None:
+            due_reviews = self.sentence_store.list_due_reviews(now=now)
+            themes = self.settings.load_themes()
+            learned_counts = self.sentence_store.get_learned_counts()
+            total_target = len(themes) * self.settings.difficulty_split.total
+            total_learned = sum(sum(c.values()) for c in learned_counts.values())
+            has_new_remaining = total_learned < total_target
+            if due_reviews and should_pick_due_review(
+                has_due_reviews=True,
+                has_new_remaining=has_new_remaining,
+                rng=self.rng,
+            ):
+                chosen = due_reviews[0]
+                self._active_review_by_session[target_session_id] = chosen.id
+                return chosen, True
+
+        self._active_review_by_session.pop(target_session_id, None)
+        return (
+            self.generate_and_save_sentence(
+                session_id=target_session_id,
+                topic=topic,
+                difficulty=difficulty,
+                level=level,
+            ),
+            False,
+        )
 
     def generate_and_save_sentence(
         self,
@@ -324,3 +398,95 @@ class PracticeService:
                 f'errors, but ask the student to read "{sentence.text}" aloud completely.'
             )
         return outcome, note
+
+    def evaluate_review_attempt(
+        self,
+        *,
+        sentence: SentenceRecord,
+        report: PronunciationReport,
+        now: datetime | None = None,
+    ) -> ReviewOutcome:
+        attempt_today = self.sentence_store.count_review_attempts_today(sentence.id, now=now) + 1
+        wrong_words = list(dict.fromkeys(w.word for w in report.words if w.wrong))
+        full_spoken = is_full_sentence_spoken(sentence.text, report.words)
+        current_step = sentence.review_step if sentence.review_step is not None else 0
+
+        if not wrong_words and full_spoken:
+            if current_step + 1 >= len(REVIEW_INTERVAL_HOURS):
+                updated = self.sentence_store.complete_review(sentence.id)
+                return ReviewOutcome(
+                    sentence=updated,
+                    attempt_today=attempt_today,
+                    remaining_attempts_today=0,
+                    passed=True,
+                    outcome="completed",
+                    feedback=(
+                        "Right — every word was pronounced clearly! "
+                        "You have completed all spaced review steps for this sentence."
+                    ),
+                )
+            next_step = current_step + 1
+            updated = self.sentence_store.advance_review(
+                sentence.id,
+                next_step=next_step,
+                now=now,
+            )
+            label = review_step_label(next_step)
+            return ReviewOutcome(
+                sentence=updated,
+                attempt_today=attempt_today,
+                remaining_attempts_today=0,
+                passed=True,
+                outcome="advanced",
+                feedback=f"Right — every word was pronounced clearly! Next review in {label}.",
+            )
+
+        persisted_wrong = wrong_words or WORD_PATTERN.findall(
+            sentence.text.replace("’", "'").lower()
+        )
+        blocks = group_wrong_words(report.words)
+        focus_words = [w.word for w in blocks[0].words[:3]] if blocks else persisted_wrong[:3]
+        focus_text = ", ".join(focus_words)
+
+        if attempt_today >= MAX_REVIEW_ATTEMPTS_PER_DAY:
+            prev_step = max(0, current_step - 1)
+            updated = self.sentence_store.step_back_review(
+                sentence.id,
+                prev_step=prev_step,
+                wrong_words=persisted_wrong,
+                now=now,
+            )
+            label = review_step_label(prev_step)
+            return ReviewOutcome(
+                sentence=updated,
+                attempt_today=attempt_today,
+                remaining_attempts_today=0,
+                passed=False,
+                outcome="stepped_back",
+                feedback=(
+                    f"You used all {MAX_REVIEW_ATTEMPTS_PER_DAY} attempts today"
+                    + (f" (focus on: {focus_text})" if focus_text else "")
+                    + f". Scheduled again in {label}."
+                ),
+            )
+
+        updated = self.sentence_store.update_wrong_words(sentence.id, persisted_wrong)
+        remaining = MAX_REVIEW_ATTEMPTS_PER_DAY - attempt_today
+        if wrong_words:
+            feedback = (
+                f"Almost there — check {focus_text}. "
+                f"You have {remaining} {'attempt' if remaining == 1 else 'attempts'} left today."
+            )
+        else:
+            feedback = (
+                "Please read the whole sentence aloud. "
+                f"You have {remaining} {'attempt' if remaining == 1 else 'attempts'} left today."
+            )
+        return ReviewOutcome(
+            sentence=updated,
+            attempt_today=attempt_today,
+            remaining_attempts_today=remaining,
+            passed=False,
+            outcome="retry",
+            feedback=feedback,
+        )

@@ -56,7 +56,7 @@ def create_generate_exercise_phrase_tool(
         try:
             effective_topic = _PREFERRED_TOPIC.get() or topic
             effective_difficulty = _PREFERRED_DIFFICULTY.get() or difficulty
-            record = practice_service.generate_and_save_sentence(
+            record, is_review = practice_service.next_exercise_sentence(
                 session_id=_CURRENT_SESSION_ID.get(),
                 topic=effective_topic,
                 difficulty=effective_difficulty,
@@ -64,6 +64,10 @@ def create_generate_exercise_phrase_tool(
             )
         except ValueError as exc:
             return str(exc)
-        return f"Topic: {record.topic} | Difficulty: {record.difficulty}\nSentence: {record.text}"
+        prefix = "Review: true\n" if is_review else ""
+        return (
+            f"{prefix}Topic: {record.topic} | Difficulty: {record.difficulty}\n"
+            f"Sentence: {record.text}"
+        )
 
     return generate_exercise_phrase

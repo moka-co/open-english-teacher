@@ -10,7 +10,9 @@ from open_english_teacher.db import init_db
 from open_english_teacher.logging.events import utc_now_iso
 from open_english_teacher.practice.models import (
     FIRST_REVIEW_HOURS,
+    MAX_REVIEW_ATTEMPTS_PER_DAY,
     RECENT_SENTENCES_LIMIT,
+    REVIEW_INTERVAL_HOURS,
     SentenceRecord,
 )
 
@@ -234,3 +236,143 @@ class SentenceStore:
             ):
                 count += 1
         return count
+
+    def count_review_attempts_today(
+        self,
+        sentence_id: int,
+        *,
+        now: datetime | None = None,
+    ) -> int:
+        log_path = self.data_dir / "logs" / "word_performance.jsonl"
+        if not log_path.is_file():
+            return 0
+        today_utc = (now or datetime.now(UTC)).astimezone(UTC).date().isoformat()
+        count = 0
+        for line in log_path.read_text(encoding="utf-8").split("\n"):
+            stripped = line.strip()
+            if not stripped:
+                continue
+            try:
+                event = json.loads(stripped)
+            except json.JSONDecodeError:
+                continue
+            if (
+                event.get("event_type") == "word-performance"
+                and event.get("source") == "review"
+                and event.get("sentence_id") == sentence_id
+                and str(event.get("timestamp", ""))[:10] == today_utc
+            ):
+                count += 1
+        return count
+
+    def list_due_reviews(self, *, now: datetime | None = None) -> list[SentenceRecord]:
+        now_iso = (
+            (now or datetime.now(UTC))
+            .astimezone(UTC)
+            .replace(microsecond=0)
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM sentences
+                WHERE review_step IS NOT NULL
+                  AND next_review_at IS NOT NULL
+                  AND next_review_at <= ?
+                ORDER BY next_review_at ASC, id ASC
+                """,
+                (now_iso,),
+            ).fetchall()
+        due: list[SentenceRecord] = []
+        for row in rows:
+            record = self._row_to_record(row)
+            if self.count_review_attempts_today(record.id, now=now) < MAX_REVIEW_ATTEMPTS_PER_DAY:
+                due.append(record)
+        return due
+
+    def get_upcoming_review_summary(self, *, now: datetime | None = None) -> tuple[int, str | None]:
+        due_ids = {card.id for card in self.list_due_reviews(now=now)}
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, next_review_at FROM sentences
+                WHERE review_step IS NOT NULL
+                  AND next_review_at IS NOT NULL
+                ORDER BY next_review_at ASC, id ASC
+                """
+            ).fetchall()
+        upcoming = [row for row in rows if int(row["id"]) not in due_ids]
+        earliest = str(upcoming[0]["next_review_at"]) if upcoming else None
+        return len(upcoming), earliest
+
+    def advance_review(
+        self,
+        sentence_id: int,
+        *,
+        next_step: int,
+        now: datetime | None = None,
+    ) -> SentenceRecord:
+        base = (now or datetime.now(UTC)).astimezone(UTC).replace(microsecond=0)
+        hours = REVIEW_INTERVAL_HOURS[next_step]
+        next_review = (base + timedelta(hours=hours)).isoformat().replace("+00:00", "Z")
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE sentences
+                SET passed = 1, wrong_words = NULL, review_step = ?, next_review_at = ?
+                WHERE id = ?
+                """,
+                (next_step, next_review, sentence_id),
+            )
+            row = conn.execute(
+                "SELECT * FROM sentences WHERE id = ?",
+                (sentence_id,),
+            ).fetchone()
+            assert row is not None
+            return self._row_to_record(row)
+
+    def complete_review(self, sentence_id: int) -> SentenceRecord:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE sentences
+                SET passed = 1, wrong_words = NULL, review_step = NULL, next_review_at = NULL
+                WHERE id = ?
+                """,
+                (sentence_id,),
+            )
+            row = conn.execute(
+                "SELECT * FROM sentences WHERE id = ?",
+                (sentence_id,),
+            ).fetchone()
+            assert row is not None
+            return self._row_to_record(row)
+
+    def step_back_review(
+        self,
+        sentence_id: int,
+        *,
+        prev_step: int,
+        wrong_words: list[str],
+        now: datetime | None = None,
+    ) -> SentenceRecord:
+        base = (now or datetime.now(UTC)).astimezone(UTC).replace(microsecond=0)
+        hours = REVIEW_INTERVAL_HOURS[prev_step]
+        next_review = (base + timedelta(hours=hours)).isoformat().replace("+00:00", "Z")
+        serialized = json.dumps(wrong_words)
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE sentences
+                SET review_step = ?, next_review_at = ?, wrong_words = ?
+                WHERE id = ?
+                """,
+                (prev_step, next_review, serialized, sentence_id),
+            )
+            row = conn.execute(
+                "SELECT * FROM sentences WHERE id = ?",
+                (sentence_id,),
+            ).fetchone()
+            assert row is not None
+            return self._row_to_record(row)

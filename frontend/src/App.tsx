@@ -27,6 +27,7 @@ import {
 import { useVoiceRecorder } from "./audio/useVoiceRecorder";
 import { ChatComposer } from "./components/ChatComposer";
 import { ChatThread } from "./components/ChatThread";
+import { ReviewScreen } from "./components/ReviewScreen";
 import { Sidebar, type SidebarSection } from "./components/Sidebar";
 
 const PLACEHOLDER_SECTIONS: Record<
@@ -285,7 +286,12 @@ export default function App() {
           )}
         </header>
 
-        {activeSection !== "home" ? (
+        {activeSection === "review" ? (
+          <ReviewScreen
+            sessionId={activeSessionId}
+            onReviewed={refreshSessionList}
+          />
+        ) : activeSection !== "home" ? (
           <div className="flex-1 overflow-y-auto p-8">
             <section className="mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="text-lg font-semibold text-slate-900">

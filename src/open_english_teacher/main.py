@@ -11,6 +11,7 @@ from langgraph.graph.state import CompiledStateGraph
 from open_english_teacher.agent import build_tutor_graph, create_generate_exercise_phrase_tool
 from open_english_teacher.api.routes_chat import create_chat_router
 from open_english_teacher.api.routes_events import create_events_router
+from open_english_teacher.api.routes_review import create_review_router
 from open_english_teacher.api.routes_sessions import create_sessions_router
 from open_english_teacher.api.routes_status import create_status_router
 from open_english_teacher.api.routes_voice import create_voice_router
@@ -99,6 +100,15 @@ def create_app(
             practice_service=practice_service,
             word_store=word_store,
             settings=settings,
+        )
+    )
+    application.include_router(
+        create_review_router(
+            data_dir=data_dir,
+            event_logger=event_logger,
+            practice_service=practice_service,
+            word_store=word_store,
+            pronunciation_checker=pronunciation_checker,
         )
     )
     return application

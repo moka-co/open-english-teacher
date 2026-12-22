@@ -45,4 +45,5 @@ class WordPerformanceEvent(BaseModel):
     sentence_id: int | None = None
     topic: str | None = None
     attempt: int | None = None
+    source: Literal["practice", "review"] | None = None
     timestamp: str = Field(default_factory=utc_now_iso)
