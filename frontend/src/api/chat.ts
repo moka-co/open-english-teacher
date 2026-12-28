@@ -6,6 +6,8 @@ export interface WordScore {
   wrong: boolean;
   expected: string;
   heard: string;
+  /** Phrase to play instead of the word alone, for small words such as "a". */
+  example?: string | null;
 }
 
 export interface ChatMessage {

@@ -9,7 +9,7 @@ from open_english_teacher.pronunciation.checker import (
 from open_english_teacher.pronunciation.dictionary import BritfoneDictionary
 from open_english_teacher.pronunciation.llm_steps import LLMTranscriber
 from open_english_teacher.pronunciation.models import PronunciationReport, WordScore
-from open_english_teacher.pronunciation.scoring import score_sentence
+from open_english_teacher.pronunciation.scoring import score_sentence, use_spoken_examples
 
 __all__ = [
     "BritfoneDictionary",
@@ -22,4 +22,5 @@ __all__ = [
     "format_report",
     "group_wrong_words",
     "score_sentence",
+    "use_spoken_examples",
 ]

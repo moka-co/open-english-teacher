@@ -32,6 +32,7 @@ from open_english_teacher.pronunciation import (
     PronunciationChecker,
     PronunciationReport,
     format_report,
+    use_spoken_examples,
 )
 from open_english_teacher.sessions import SessionStore
 from open_english_teacher.voice.messages import build_audio_human_message
@@ -265,6 +266,7 @@ def create_voice_router(
                 topic=selected_topic,
                 difficulty=request.difficulty,
             )
+            examples = use_spoken_examples(examples, report.words)
             transcript, reply_text = split_transcript(reply_text)
 
             if session_id is not None:

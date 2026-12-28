@@ -79,7 +79,7 @@ export function ScoredWordsStrip({ words, audioPath, audioUrl, sessionId }: Scor
         >
           <span className="font-medium text-slate-500">British</span>
           <span className="text-slate-800">{openWord.expected && `/${openWord.expected}/`}</span>
-          <PronunciationExamples examples={[openWord.word]} sessionId={sessionId} />
+          <PronunciationExamples examples={[openWord.example ?? openWord.word]} sessionId={sessionId} />
           <span className="font-medium text-slate-500">You said</span>
           <span className="text-slate-800">{openWord.heard && `/${openWord.heard}/`}</span>
           {audioPath || audioUrl ? (

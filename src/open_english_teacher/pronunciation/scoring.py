@@ -9,6 +9,11 @@ from open_english_teacher.pronunciation.phonemes import VOWELS, from_model, matc
 
 WORD_PATTERN = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 
+# Small words that are normally said with a weak vowel, except at the end of a sentence.
+WEAK_WORDS = frozenset("a an and are as at can for of than the them to was".split())
+# Before a vowel sound these two change: "the app" /ðiː/, "to add" /tʊ/.
+WEAK_VOWEL_BEFORE_VOWEL = {"the": "iː", "to": "ʊ"}
+
 # A phoneme that matches anything, standing in for a word the dictionary does not have.
 _ANY = None
 
@@ -80,6 +85,33 @@ def _align_segments(variants: list[list[list[str | None]]], heard: list[str]) ->
     return segments
 
 
+def _natural_variants(
+    word: str, variants: list[list[str | None]], following: list[list[str | None]]
+) -> list[list[str | None]]:
+    """The forms of a small word that sound natural before the next word."""
+    next_sound = following[0][0]
+    before_vowel = next_sound is not _ANY and next_sound[0] in VOWELS
+    vowel = WEAK_VOWEL_BEFORE_VOWEL.get(word, "ə") if before_vowel else "ə"
+    return [variant for variant in variants if vowel in variant] or variants
+
+
+def _weak_phrase(words: list[str], index: int) -> str:
+    """The small word up to the next full word: "to the" alone would be read as strong forms."""
+    end = index + 1
+    while end < len(words) - 1 and words[end] in WEAK_WORDS:
+        end += 1
+    return " ".join(words[index : end + 1])
+
+
+def use_spoken_examples(examples: list[str] | None, words: list[WordScore]) -> list[str] | None:
+    """Play small words inside a short phrase, so that their weak form is heard."""
+    if examples is None:
+        return None
+    # Reversed, so that the first wrong occurrence wins: it is the one being corrected.
+    spoken = {s.word: s.example for s in reversed(words) if s.wrong and s.example}
+    return [spoken.get(example.lower(), example) for example in examples]
+
+
 def score_sentence(
     sentence: str,
     heard: list[str],
@@ -93,7 +125,9 @@ def score_sentence(
     segments = _align_segments(variants, heard)
 
     scores: list[WordScore] = []
-    for word, word_variants, segment in zip(words, variants, segments, strict=True):
+    for index, (word, word_variants, segment) in enumerate(
+        zip(words, variants, segments, strict=True)
+    ):
         heard_text = " ".join(segment)
         if _ANY in word_variants[0]:
             scores.append(
@@ -101,17 +135,26 @@ def score_sentence(
             )
             continue
         part = [phoneme for symbol in segment for phoneme in from_model(symbol)]
-        error, expected = min(
-            (min(_align([[variant]], part)[0] / len(variant), 1.0), variant)
-            for variant in word_variants
+
+        def error_of(variant: list[str | None], part: list[str] = part) -> float:
+            return min(_align([[variant]], part)[0] / len(variant), 1.0)
+
+        # Every form is accepted, but the advice is the one that fits this sentence.
+        error = min(map(error_of, word_variants))
+        is_weak = word in WEAK_WORDS and index + 1 < len(words)
+        advised = (
+            _natural_variants(word, word_variants, variants[index + 1])
+            if is_weak
+            else word_variants
         )
         scores.append(
             WordScore(
                 word=word,
                 error=round(error, 2),
                 wrong=error > threshold,
-                expected=" ".join(expected),
+                expected=" ".join(min(advised, key=error_of)),
                 heard=heard_text,
+                example=_weak_phrase(words, index) if is_weak else None,
             )
         )
     return scores

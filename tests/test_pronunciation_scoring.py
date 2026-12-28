@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from open_english_teacher.pronunciation import score_sentence
+from open_english_teacher.pronunciation import score_sentence, use_spoken_examples
 from pronunciation_fakes import make_dictionary
 
 
@@ -137,3 +137,70 @@ def test_score_sentence_when_strut_said_as_schwa_still_flags_the_word(tmp_path: 
 
     # Assert
     assert words[0].wrong
+
+
+def test_score_sentence_when_small_word_is_wrong_expects_its_weak_form(tmp_path: Path) -> None:
+    # Arrange
+    heard = "ɛ ʃ ɪ p ɒ f ð ə k ʌ p"
+
+    # Act
+    words = _score(tmp_path, "A ship of the cup", heard)
+
+    # Assert
+    assert [(w.word, w.expected, w.example) for w in words if w.wrong] == [
+        ("a", "ə", "a ship"),
+        ("of", "ə v", "of the cup"),
+    ]
+
+
+def test_score_sentence_when_the_comes_before_a_vowel_expects_the_long_form(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    heard = "z ɑː ɪ z"
+
+    # Act
+    words = _score(tmp_path, "the is", heard)
+
+    # Assert
+    assert words[0].wrong
+    assert words[0].expected == "ð iː"
+
+
+def test_score_sentence_when_small_word_ends_the_sentence_allows_its_strong_form(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    heard = "ʃ ɪ p ɒ f"
+
+    # Act
+    words = _score(tmp_path, "ship of", heard)
+
+    # Assert
+    assert words[1].expected == "ɒ v"
+    assert words[1].example is None
+
+
+def test_score_sentence_when_strong_form_is_said_still_accepts_it(tmp_path: Path) -> None:
+    # Arrange
+    heard = "eɪ ʃ ɪ p"
+
+    # Act
+    words = _score(tmp_path, "a ship", heard)
+
+    # Assert
+    assert not words[0].wrong
+
+
+def test_use_spoken_examples_when_small_word_was_wrong_plays_it_with_the_next_word(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    words = _score(tmp_path, "A big ship", "ɛ b iː ɡ ʃ ɪ p")
+
+    # Act
+    examples = use_spoken_examples(["a", "big", "ship"], words)
+
+    # Assert
+    assert examples == ["a big", "big", "ship"]
+    assert use_spoken_examples(None, words) is None

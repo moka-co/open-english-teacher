@@ -166,7 +166,9 @@ def create_review_router(
 
         blocks = group_wrong_words(report.words)
         wrong_in_block = (
-            list(dict.fromkeys(w.word for w in blocks[0].wrong_words))[:4] if blocks else []
+            list(dict.fromkeys(w.example or w.word for w in blocks[0].wrong_words))[:4]
+            if blocks
+            else []
         )
         examples = [record.text, *wrong_in_block]
 
