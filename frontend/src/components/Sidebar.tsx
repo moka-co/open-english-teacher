@@ -164,7 +164,14 @@ export function Sidebar({
                     <button
                       type="button"
                       aria-label={`Delete conversation ${session.title}`}
-                      onClick={() => setConfirming(session.id)}
+                      onClick={() => {
+                        // An empty chat has nothing to lose, so there is nothing to confirm.
+                        if (session.message_count === 0 && !session.topic) {
+                          onDeleteSession(session.id);
+                        } else {
+                          setConfirming(session.id);
+                        }
+                      }}
                       className="rounded px-1.5 py-0.5 text-xs text-slate-400 transition hover:bg-red-50 hover:text-red-700"
                     >
                       ×
