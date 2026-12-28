@@ -897,3 +897,125 @@ test("test_home_when_last_session_exists_displays_three_stat_last_session_summar
     screen.getByText("Chat with your English tutor to start practising."),
   ).toBeVisible();
 });
+
+test("test_voice_chat_when_streaming_shows_replay_immediately_then_scored_words_before_tutor_reply", async () => {
+  // Arrange
+  const speak = stubMicrophone();
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+  });
+
+  const fetchMock = vi.fn((url: string) => {
+    if (url === "/api/voice/chat") {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "application/x-ndjson" }),
+        body: stream,
+      } as unknown as Response);
+    }
+    if (url === "/api/voice/transcribe") {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ transcript: "Ship is big" }),
+      } as Response);
+    }
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+    } as Response);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  // Act 1: record and stop
+  fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
+  const stopButton = await screen.findByRole("button", { name: "Stop recording" });
+  speak();
+  fireEvent.click(stopButton);
+
+  // Assert 1: Replay button and thinking bubble are immediately visible
+  expect(await screen.findByRole("button", { name: "Replay recording" })).toBeVisible();
+  expect(screen.getByText("Tutor is thinking...")).toBeVisible();
+
+  // Act 2: emit saved + scored while Tutor is still thinking
+  controller.enqueue(
+    encoder.encode(
+      `${JSON.stringify({ type: "saved", audio_path: "audio/20261228T230000Z_11223344.wav" })}\n`,
+    ),
+  );
+  controller.enqueue(
+    encoder.encode(
+      `${JSON.stringify({
+        type: "scored",
+        pronunciation_status: "checked",
+        words: [
+          { word: "Ship", error: 0.8, wrong: true, expected: "ʃɪp", heard: "ʃiːp" },
+          { word: "is", error: 0.0, wrong: false, expected: "ɪz", heard: "ɪz" },
+          { word: "big", error: 0.0, wrong: false, expected: "bɪɡ", heard: "bɪɡ" },
+        ],
+      })}\n`,
+    ),
+  );
+
+  // Assert 2: scored words strip appears while Tutor is still thinking
+  const strip = await screen.findByLabelText("Pronunciation word scores");
+  expect(strip).toHaveTextContent("Ship");
+  expect(strip.querySelector('[data-word-wrong="true"]')).toHaveTextContent("Ship");
+  expect(screen.getByText("Tutor is thinking...")).toBeVisible();
+
+  // Act 3: emit final reply and close stream
+  controller.enqueue(
+    encoder.encode(
+      `${JSON.stringify({
+        type: "reply",
+        reply: "Focus on the short vowel in ship.",
+        transcript: "Ship is big",
+        audio_path: "audio/20261228T230000Z_11223344.wav",
+        model: "google/gemini-3.8-flash",
+        pronunciation_status: "checked",
+        words: [
+          { word: "Ship", error: 0.8, wrong: true, expected: "ʃɪp", heard: "ʃiːp" },
+          { word: "is", error: 0.0, wrong: false, expected: "ɪz", heard: "ɪz" },
+          { word: "big", error: 0.0, wrong: false, expected: "bɪɡ", heard: "bɪɡ" },
+        ],
+      })}\n`,
+    ),
+  );
+  controller.close();
+
+  // Assert 3: tutor reply appears and thinking bubble clears
+  expect(await screen.findByText("Focus on the short vowel in ship.")).toBeVisible();
+  expect(screen.queryByText("Tutor is thinking...")).toBeNull();
+});
+
+test("test_app_when_models_warming_up_shows_loading_indicator_until_ready", async () => {
+  // Arrange
+  const fetchMock = vi.fn((url: string) => {
+    if (url === "/api/status/models") {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ loading: true, step: "Loading phonetic model" }),
+      } as Response);
+    }
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      json: async () => ({}),
+    } as Response);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+
+  // Act
+  render(<App />);
+
+  // Assert
+  expect(await screen.findByText("Loading speech models…")).toBeVisible();
+});

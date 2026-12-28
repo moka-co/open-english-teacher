@@ -13,6 +13,8 @@ export interface ChatMessage {
   content: string;
   /** Set on spoken turns, so the student can replay the recording. */
   audio_path?: string;
+  /** Temporary local WAV URL for immediate replay before the server path arrives. */
+  audio_url?: string;
   /** British English pronunciation examples extracted from tutor replies. */
   examples?: string[];
   /** Per-word pronunciation scores for spoken user turns. */

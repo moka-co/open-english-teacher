@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { ReplayButton } from "./ReplayButton";
@@ -10,6 +10,7 @@ function stubAudio() {
   class FakeAudio {
     onended: (() => void) | null = null;
     onerror: (() => void) | null = null;
+    onplaying: (() => void) | null = null;
     play = vi.fn().mockResolvedValue(undefined);
     pause = vi.fn();
     constructor(public src: string) {
@@ -104,4 +105,25 @@ test("test_replay_button_when_rendered_shows_minimal_gray_icon_without_label", (
   expect(button.querySelector("svg")).not.toBeNull();
   expect(button.className).toMatch(/text-slate-/);
   expect(button.className).not.toMatch(/blue/);
+});
+
+test("test_replay_button_when_given_local_audio_url_plays_immediately_and_shows_spinner_until_playing", () => {
+  // Arrange
+  const players = stubAudio();
+  render(<ReplayButton audioUrl="data:audio/wav;base64,AAAA" />);
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "Replay recording" }));
+
+  // Assert: spinner shown with no extra text until onplaying fires
+  const stopBtn = screen.getByRole("button", { name: "Stop replay" });
+  expect(players[0].src).toBe("data:audio/wav;base64,AAAA");
+  expect(stopBtn.textContent).toBe("");
+  expect(stopBtn.querySelector('[data-icon="spinner"]')).not.toBeNull();
+
+  act(() => {
+    players[0].onplaying?.();
+  });
+  expect(stopBtn.querySelector('[data-icon="stop"]')).not.toBeNull();
+  expect(stopBtn.querySelector('[data-icon="spinner"]')).toBeNull();
 });

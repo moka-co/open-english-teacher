@@ -10,6 +10,7 @@ function stubAudio() {
   class FakeAudio {
     onended: (() => void) | null = null;
     onerror: (() => void) | null = null;
+    onplaying: (() => void) | null = null;
     play = vi.fn().mockResolvedValue(undefined);
     pause = vi.fn();
     constructor(public src: string) {
@@ -131,4 +132,47 @@ test("test_pronunciation_examples_when_playback_fails_shows_unavailable_status",
   expect(
     screen.getByRole("button", { name: "Pronounce thought" }),
   ).toBeVisible();
+});
+
+test("test_pronunciation_examples_when_clicked_shows_spinner_without_extra_text_until_onplaying_fires", () => {
+  // Arrange
+  const players = stubAudio();
+  render(
+    <PronunciationExamples examples={["thought", "Could you check, please?"]} />,
+  );
+
+  // Act 1: click single word
+  fireEvent.click(screen.getByRole("button", { name: "Pronounce thought" }));
+
+  // Assert 1: spinner shown, no extra text added
+  const wordBtn = screen.getByRole("button", {
+    name: "Stop pronunciation of thought",
+  });
+  expect(wordBtn.textContent).toBe("thought");
+  expect(wordBtn.querySelector('[data-icon="spinner"]')).not.toBeNull();
+  expect(wordBtn.querySelector('[data-icon="stop"]')).toBeNull();
+
+  // Act 1b: audio starts playing
+  act(() => {
+    players[0].onplaying?.();
+  });
+
+  // Assert 1b: stop icon replaces spinner
+  expect(wordBtn.querySelector('[data-icon="stop"]')).not.toBeNull();
+  expect(wordBtn.querySelector('[data-icon="spinner"]')).toBeNull();
+
+  // Act 2: click word inside phrase
+  const innerWordBtn = screen.getByRole("button", {
+    name: "Pronounce word: check",
+  });
+  fireEvent.click(innerWordBtn);
+
+  // Assert 2: spinner shown inside phrase word button, no extra text added
+  expect(innerWordBtn.textContent).toBe("check");
+  expect(innerWordBtn.querySelector('[data-icon="spinner"]')).not.toBeNull();
+
+  act(() => {
+    players[1].onplaying?.();
+  });
+  expect(innerWordBtn.querySelector('[data-icon="spinner"]')).toBeNull();
 });

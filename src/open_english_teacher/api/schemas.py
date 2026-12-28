@@ -53,6 +53,13 @@ class StatusResponse(BaseModel):
     model: str
 
 
+class ModelWarmupStatusResponse(BaseModel):
+    """Startup speech-model warmup status."""
+
+    loading: bool
+    step: str | None = None
+
+
 class ActionLogRequest(BaseModel):
     """Request payload for recording a frontend user-action event."""
 
@@ -76,6 +83,7 @@ class VoiceChatRequest(BaseModel):
     session_id: int | None = None
     topic: str | None = None
     difficulty: Difficulty | None = None
+    stream: bool = False
 
 
 class VoiceTranscribeRequest(BaseModel):

@@ -1,6 +1,7 @@
 """Run the pronunciation check on one recording and describe the result to the tutor."""
 
 import logging
+import threading
 from collections.abc import Callable
 from pathlib import Path
 
@@ -34,16 +35,29 @@ class PronunciationChecker:
         self.threshold = threshold
         self._load_dictionary = load_dictionary
         self._dictionary: BritfoneDictionary | None = None
+        self._lock = threading.Lock()
+
+    def _get_dictionary(self) -> BritfoneDictionary:
+        with self._lock:
+            if self._dictionary is None:
+                self._dictionary = self._load_dictionary()
+            return self._dictionary
+
+    def warmup(self) -> None:
+        """Pre-load Britfone dictionary and phonetic model if supported."""
+        self._get_dictionary()
+        warmup_recognizer = getattr(self.recognizer, "warmup", None)
+        if callable(warmup_recognizer):
+            warmup_recognizer()
 
     def check(self, wav_bytes: bytes, *, tutor_message: str | None) -> PronunciationReport:
         """Score a recording. Failures are logged and reported as `unavailable`."""
         try:
             # Local steps first, so a missing model or dictionary costs no LLM call.
-            if self._dictionary is None:
-                self._dictionary = self._load_dictionary()
+            dictionary = self._get_dictionary()
             heard = self.recognizer.recognise(wav_bytes)
             sentence = self.transcriber.transcribe(wav_bytes, tutor_message=tutor_message)
-            words = score_sentence(sentence, heard, self._dictionary, threshold=self.threshold)
+            words = score_sentence(sentence, heard, dictionary, threshold=self.threshold)
         except Exception as exc:
             logger.warning("Pronunciation check unavailable: %s", exc)
             return PronunciationReport(status="unavailable")

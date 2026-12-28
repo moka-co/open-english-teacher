@@ -1,5 +1,5 @@
 import { useExclusivePlayer } from "../audio/playbackCoordinator";
-import { PlayIcon, StopIcon } from "./icons";
+import { PlayIcon, SpinnerIcon, StopIcon } from "./icons";
 
 interface PronunciationExamplesProps {
   examples: string[];
@@ -14,7 +14,7 @@ export function PronunciationExamples({
   examples,
   sessionId,
 }: PronunciationExamplesProps) {
-  const { activeKey, failed, toggle } = useExclusivePlayer();
+  const { activeKey, loadingKey, failed, toggle } = useExclusivePlayer();
   const sessionParam =
     typeof sessionId === "number" ? `&session_id=${sessionId}` : "";
 
@@ -36,7 +36,15 @@ export function PronunciationExamples({
         const words = item.trim().split(/\s+/);
         const itemKey = `item-${itemIdx}`;
         const isPlaying = activeKey === itemKey;
-        const icon = isPlaying ? <StopIcon /> : <PlayIcon />;
+        const icon = isPlaying ? (
+          loadingKey === itemKey ? (
+            <SpinnerIcon />
+          ) : (
+            <StopIcon />
+          )
+        ) : (
+          <PlayIcon />
+        );
 
         if (words.length === 1) {
           return (
@@ -85,12 +93,15 @@ export function PronunciationExamples({
                       <button
                         {...playButtonProps(core, wordKey)}
                         aria-label={`Pronounce word: ${core}`}
-                        className={`rounded px-0.5 font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 ${
+                        className={`inline-flex items-center rounded px-0.5 font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 ${
                           activeKey === wordKey
                             ? "bg-blue-100 text-blue-700"
                             : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
                         }`}
                       >
+                        {loadingKey === wordKey && (
+                          <SpinnerIcon className="mr-1 h-3 w-3 shrink-0" />
+                        )}
                         {core}
                       </button>
                     ) : (

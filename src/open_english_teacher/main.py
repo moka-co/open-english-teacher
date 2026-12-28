@@ -1,7 +1,10 @@
 """FastAPI application entrypoint."""
 
+from collections.abc import Callable
+from contextlib import asynccontextmanager
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -35,6 +38,7 @@ from open_english_teacher.sessions import SessionStore
 from open_english_teacher.users import AuthSessionManager, UserStore
 from open_english_teacher.voice.transcription import SpokenTranscriber, WhisperSpokenTranscriber
 from open_english_teacher.voice.tts import EdgeTtsSynthesizer, SpeechSynthesizer
+from open_english_teacher.warmup import ModelWarmupTracker, configure_app_logging
 from open_english_teacher.words import WordStore
 
 
@@ -49,9 +53,27 @@ def create_app(
     pronunciation_checker: PronunciationChecker | None = None,
     spoken_transcriber: SpokenTranscriber | None = None,
     speech_synthesizer: SpeechSynthesizer | None = None,
+    warmup_models: bool = False,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
-    application = FastAPI(title="Open English Teacher", version="0.1.0")
+    configure_app_logging()
+    warmup_tracker = ModelWarmupTracker()
+    warmup_steps: list[tuple[str, Callable[[], Any]]] = []
+    if warmup_models:
+        if pronunciation_checker is not None:
+            warmup_steps.append(("Loading phonetic model", pronunciation_checker.warmup))
+        if spoken_transcriber is not None:
+            warmup_fn = getattr(spoken_transcriber, "warmup", None)
+            if callable(warmup_fn):
+                warmup_steps.append(("Loading Whisper model", warmup_fn))
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        if warmup_steps:
+            warmup_tracker.start_in_background(warmup_steps)
+        yield
+
+    application = FastAPI(title="Open English Teacher", version="0.1.0", lifespan=lifespan)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -97,7 +119,7 @@ def create_app(
         if (
             request.method != "OPTIONS"
             and path.startswith("/api/")
-            and path != "/api/status"
+            and path not in ("/api/status", "/api/status/models")
             and not path.startswith("/api/auth/")
         ):
             user = user_store.get_or_create_user()
@@ -124,7 +146,9 @@ def create_app(
             settings=settings,
         )
     )
-    application.include_router(create_status_router(model_name=model_name))
+    application.include_router(
+        create_status_router(model_name=model_name, warmup_tracker=warmup_tracker)
+    )
     application.include_router(
         create_chat_router(
             get_graph=get_graph,
@@ -177,4 +201,5 @@ app = create_app(
     pronunciation_checker=build_default_checker(),
     spoken_transcriber=WhisperSpokenTranscriber(),
     speech_synthesizer=EdgeTtsSynthesizer(),
+    warmup_models=True,
 )

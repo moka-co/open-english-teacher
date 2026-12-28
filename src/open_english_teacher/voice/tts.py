@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from time import perf_counter
 from typing import Literal, Protocol
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_TTS_VOICE = "en-GB-SoniaNeural"
 MAX_PRONUNCIATION_TEXT_LENGTH = 300
@@ -93,7 +97,10 @@ class PronunciationAudioCache:
 
         if self.synthesizer is None:
             raise SpeechSynthesisError("Pronunciation audio service is not configured.")
+        started = perf_counter()
+        logger.info("Synthesizing British TTS %s: %r", kind, normalized)
         audio_bytes = self.synthesizer.synthesize(normalized)
+        logger.info("Synthesized British TTS %s in %.2fs", kind, perf_counter() - started)
         if not audio_bytes:
             raise SpeechSynthesisError("Pronunciation synthesizer returned empty audio.")
 

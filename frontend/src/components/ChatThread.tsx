@@ -9,6 +9,7 @@ import { ScoredWordsStrip } from "./ScoredWordsStrip";
 interface ChatThreadProps {
   messages: ChatMessage[];
   isLoading: boolean;
+  loadingLabel?: string;
   error: ChatErrorState | null;
   sessionId?: number | null;
   lastSession?: SessionStatsSummary | null;
@@ -17,6 +18,7 @@ interface ChatThreadProps {
 export function ChatThread({
   messages,
   isLoading,
+  loadingLabel = "Tutor is thinking...",
   error,
   sessionId,
   lastSession,
@@ -43,10 +45,10 @@ export function ChatThread({
                   {isUser ? "You" : "Tutor"}
                 </span>
                 <div className="flex items-center gap-2">
-                  {isUser && message.audio_path && (
+                  {isUser && (message.audio_path || message.audio_url) && (
                     <ReplayButton
-                      key={message.audio_path}
                       audioPath={message.audio_path}
+                      audioUrl={message.audio_url}
                     />
                   )}
                   <div
@@ -83,7 +85,7 @@ export function ChatThread({
               Tutor
             </span>
             <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 shadow-xs">
-              Tutor is thinking...
+              {loadingLabel}
             </div>
           </div>
         )}

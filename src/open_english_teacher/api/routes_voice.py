@@ -1,13 +1,14 @@
 """Voice chat route for spoken WAV audio turns."""
 
 import base64
+import json
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from fastapi import APIRouter
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse, StreamingResponse
 from langgraph.graph.state import CompiledStateGraph
 
 from open_english_teacher.api.errors import (
@@ -142,137 +143,194 @@ def create_voice_router(
         )
         return FileResponse(mp3_path, media_type="audio/mpeg")
 
-    @router.post("/api/voice/chat")
-    def voice_chat(request: VoiceChatRequest) -> VoiceChatResponse:
+    @router.post("/api/voice/chat", response_model=None)
+    def voice_chat(request: VoiceChatRequest) -> VoiceChatResponse | StreamingResponse:
         """Decode, trim, store, and send spoken WAV audio to the tutor graph."""
         session_id = request.session_id
         selected_topic = resolve_selected_topic(request.topic, settings)
         trimmed_wav = decode_recording(request.audio_base64)
-        audio_path = save_audio_recording(trimmed_wav, data_dir=data_dir)
-        active_review_sentence = (
-            practice_service.get_active_review_sentence(session_id)
-            if practice_service is not None and session_id is not None
-            else None
-        )
-        active_sentence = active_review_sentence or (
-            practice_service.sentence_store.get_active_sentence(session_id)
-            if practice_service is not None and session_id is not None
-            else None
-        )
-        report = PronunciationReport(status="unavailable")
-        if pronunciation_checker is not None:
-            tutor_message = next(
-                (m.content for m in reversed(request.messages) if m.role == "assistant"), None
+
+        def run_steps() -> Iterator[tuple[str, dict[str, object] | VoiceChatResponse]]:
+            audio_path = save_audio_recording(trimmed_wav, data_dir=data_dir)
+            yield "saved", {"type": "saved", "audio_path": audio_path}
+
+            active_review_sentence = (
+                practice_service.get_active_review_sentence(session_id)
+                if practice_service is not None and session_id is not None
+                else None
             )
-            if tutor_message is None and active_sentence is not None:
-                tutor_message = active_sentence.text
-            report = pronunciation_checker.check(trimmed_wav, tutor_message=tutor_message)
-        practice_note: str | None = None
-        if report.status == "checked":
-            active_word_store.record_scores(report.words, session_id=session_id)
-            sentence_id_for_log: int | None = None
-            topic_for_log: str | None = None
-            attempt_for_log: int | None = None
-            source_for_log: str | None = None
-            if (
-                practice_service is not None
-                and session_id is not None
-                and active_review_sentence is not None
-                and is_attempt_on_sentence(active_review_sentence.text, report.words)
-            ):
-                review_outcome = practice_service.evaluate_review_attempt(
-                    sentence=active_review_sentence,
-                    report=report,
+            active_sentence = active_review_sentence or (
+                practice_service.sentence_store.get_active_sentence(session_id)
+                if practice_service is not None and session_id is not None
+                else None
+            )
+            report = PronunciationReport(status="unavailable")
+            if pronunciation_checker is not None:
+                tutor_message = next(
+                    (m.content for m in reversed(request.messages) if m.role == "assistant"), None
                 )
-                practice_note = review_outcome.feedback
-                sentence_id_for_log = active_review_sentence.id
-                topic_for_log = active_review_sentence.topic
-                attempt_for_log = review_outcome.attempt_today
-                source_for_log = "review"
-                if review_outcome.outcome in ("advanced", "completed", "stepped_back"):
-                    practice_service._active_review_by_session.pop(session_id, None)
-            elif (
-                practice_service is not None
-                and session_id is not None
-                and active_sentence is not None
-                and is_attempt_on_sentence(active_sentence.text, report.words)
-            ):
-                outcome, practice_note = practice_service.evaluate_attempt(
-                    session_id=session_id,
-                    sentence=active_sentence,
-                    report=report,
+                if tutor_message is None and active_sentence is not None:
+                    tutor_message = active_sentence.text
+                report = pronunciation_checker.check(trimmed_wav, tutor_message=tutor_message)
+            practice_note: str | None = None
+            if report.status == "checked":
+                active_word_store.record_scores(report.words, session_id=session_id)
+                sentence_id_for_log: int | None = None
+                topic_for_log: str | None = None
+                attempt_for_log: int | None = None
+                source_for_log: str | None = None
+                if (
+                    practice_service is not None
+                    and session_id is not None
+                    and active_review_sentence is not None
+                    and is_attempt_on_sentence(active_review_sentence.text, report.words)
+                ):
+                    review_outcome = practice_service.evaluate_review_attempt(
+                        sentence=active_review_sentence,
+                        report=report,
+                    )
+                    practice_note = review_outcome.feedback
+                    sentence_id_for_log = active_review_sentence.id
+                    topic_for_log = active_review_sentence.topic
+                    attempt_for_log = review_outcome.attempt_today
+                    source_for_log = "review"
+                    if review_outcome.outcome in ("advanced", "completed", "stepped_back"):
+                        practice_service._active_review_by_session.pop(session_id, None)
+                elif (
+                    practice_service is not None
+                    and session_id is not None
+                    and active_sentence is not None
+                    and is_attempt_on_sentence(active_sentence.text, report.words)
+                ):
+                    outcome, practice_note = practice_service.evaluate_attempt(
+                        session_id=session_id,
+                        sentence=active_sentence,
+                        report=report,
+                    )
+                    sentence_id_for_log = active_sentence.id
+                    topic_for_log = active_sentence.topic
+                    attempt_for_log = outcome.attempt_number
+                    source_for_log = "practice"
+                event_logger.log_word_performance(
+                    WordPerformanceEvent(
+                        session_id=session_id,
+                        sentence=report.sentence,
+                        # Keyed by position too, so a repeated word keeps both scores.
+                        word_scores={
+                            f"{position}:{score.word}": score.error
+                            for position, score in enumerate(report.words, start=1)
+                            if score.error is not None
+                        },
+                        audio_path=audio_path,
+                        sentence_id=sentence_id_for_log,
+                        topic=topic_for_log,
+                        attempt=attempt_for_log,
+                        source=source_for_log,
+                    )
                 )
-                sentence_id_for_log = active_sentence.id
-                topic_for_log = active_sentence.topic
-                attempt_for_log = outcome.attempt_number
-                source_for_log = "practice"
-            event_logger.log_word_performance(
-                WordPerformanceEvent(
+
+            yield (
+                "scored",
+                {
+                    "type": "scored",
+                    "pronunciation_status": report.status,
+                    "words": [score.model_dump() for score in report.words],
+                },
+            )
+
+            voice_prompt = (
+                f"{load_prompt('voice_turn', level='B2 First')}\n\n"
+                f"{format_report(report, practice_note=practice_note)}"
+                f"{format_selector_hint(selected_topic, request.difficulty)}"
+            )
+            audio_message = build_audio_human_message(trimmed_wav, prompt_text=voice_prompt)
+            event_logger.log_user_action(
+                UserActionEvent(
+                    action="voice_message_sent",
                     session_id=session_id,
-                    sentence=report.sentence,
-                    # Keyed by position too, so a repeated word keeps both scores.
-                    word_scores={
-                        f"{position}:{score.word}": score.error
-                        for position, score in enumerate(report.words, start=1)
-                        if score.error is not None
-                    },
-                    audio_path=audio_path,
-                    sentence_id=sentence_id_for_log,
-                    topic=topic_for_log,
-                    attempt=attempt_for_log,
-                    source=source_for_log,
+                    metadata={"audio_path": audio_path},
                 )
             )
 
-        voice_prompt = (
-            f"{load_prompt('voice_turn', level='B2 First')}\n\n"
-            f"{format_report(report, practice_note=practice_note)}"
-            f"{format_selector_hint(selected_topic, request.difficulty)}"
-        )
-        audio_message = build_audio_human_message(trimmed_wav, prompt_text=voice_prompt)
-        event_logger.log_user_action(
-            UserActionEvent(
-                action="voice_message_sent",
+            reply_text, examples = run_tutor_turn(
+                [*to_langchain_messages(request.messages), audio_message],
+                get_graph=get_graph,
+                event_logger=event_logger,
+                model_name=model_name,
+                logged_messages=[
+                    *[item.model_dump() for item in request.messages],
+                    {"role": "user", "content": VOICE_MESSAGE_TEXT, "audio_path": audio_path},
+                ],
                 session_id=session_id,
-                metadata={"audio_path": audio_path},
+                topic=selected_topic,
+                difficulty=request.difficulty,
             )
-        )
+            transcript, reply_text = split_transcript(reply_text)
 
-        reply_text, examples = run_tutor_turn(
-            [*to_langchain_messages(request.messages), audio_message],
-            get_graph=get_graph,
-            event_logger=event_logger,
-            model_name=model_name,
-            logged_messages=[
-                *[item.model_dump() for item in request.messages],
-                {"role": "user", "content": VOICE_MESSAGE_TEXT, "audio_path": audio_path},
-            ],
-            session_id=session_id,
-            topic=selected_topic,
-            difficulty=request.difficulty,
-        )
-        transcript, reply_text = split_transcript(reply_text)
+            if session_id is not None:
+                user_text = f"🎤 {transcript}" if transcript else VOICE_MESSAGE_TEXT
+                session_store.append_message(
+                    session_id,
+                    "user",
+                    user_text,
+                    audio_path=audio_path,
+                    words=report.words or None,
+                )
+                if reply_text:
+                    session_store.append_message(
+                        session_id, "assistant", reply_text, examples=examples
+                    )
 
-        if session_id is not None:
-            user_text = f"🎤 {transcript}" if transcript else VOICE_MESSAGE_TEXT
-            session_store.append_message(
-                session_id,
-                "user",
-                user_text,
-                audio_path=audio_path,
-                words=report.words or None,
+            yield (
+                "reply",
+                VoiceChatResponse(
+                    reply=reply_text,
+                    transcript=transcript,
+                    audio_path=audio_path,
+                    model=model_name,
+                    pronunciation_status=report.status,
+                    words=report.words,
+                    examples=examples,
+                ),
             )
-            if reply_text:
-                session_store.append_message(session_id, "assistant", reply_text, examples=examples)
 
-        return VoiceChatResponse(
-            reply=reply_text,
-            transcript=transcript,
-            audio_path=audio_path,
-            model=model_name,
-            pronunciation_status=report.status,
-            words=report.words,
-            examples=examples,
-        )
+        if request.stream:
+
+            def event_stream() -> Iterator[str]:
+                try:
+                    for kind, payload in run_steps():
+                        if kind == "reply":
+                            assert isinstance(payload, VoiceChatResponse)
+                            yield (
+                                json.dumps(
+                                    {"type": "reply", **payload.model_dump()},
+                                    ensure_ascii=False,
+                                )
+                                + "\n"
+                            )
+                        else:
+                            yield json.dumps(payload, ensure_ascii=False) + "\n"
+                except HTTPException as exc:
+                    yield (
+                        json.dumps(
+                            {
+                                "type": "error",
+                                "status": exc.status_code,
+                                "detail": exc.detail,
+                            },
+                            ensure_ascii=False,
+                        )
+                        + "\n"
+                    )
+
+            return StreamingResponse(event_stream(), media_type="application/x-ndjson")
+
+        final_response: VoiceChatResponse | None = None
+        for kind, payload in run_steps():
+            if kind == "reply":
+                assert isinstance(payload, VoiceChatResponse)
+                final_response = payload
+        assert final_response is not None
+        return final_response
 
     return router

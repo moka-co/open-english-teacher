@@ -7,9 +7,10 @@ export function resetPlaybackCoordinator(): void {
   activeStop = null;
 }
 
-/** Plays one clip at a time; `activeKey` identifies the clip being played. */
+/** Plays one clip at a time; `activeKey` identifies the active clip and `loadingKey` identifies buffering before playback starts. */
 export function useExclusivePlayer() {
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [loadingKey, setLoadingKey] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const player = useRef<HTMLAudioElement | null>(null);
 
@@ -17,6 +18,7 @@ export function useExclusivePlayer() {
     player.current?.pause();
     player.current = null;
     setActiveKey(null);
+    setLoadingKey(null);
   }, []);
 
   // Stop the sound if the message leaves the screen, e.g. on switching chats.
@@ -34,7 +36,13 @@ export function useExclusivePlayer() {
       if (player.current === audio) {
         player.current = null;
         setActiveKey(null);
+        setLoadingKey(null);
         setFailed(hasFailed);
+      }
+    };
+    audio.onplaying = () => {
+      if (player.current === audio) {
+        setLoadingKey(null);
       }
     };
     audio.onended = () => finish(false);
@@ -42,8 +50,9 @@ export function useExclusivePlayer() {
     player.current = audio;
     setFailed(false);
     setActiveKey(key);
+    setLoadingKey(key);
     void audio.play().catch(() => finish(true));
   }
 
-  return { activeKey, failed, toggle };
+  return { activeKey, loadingKey, failed, toggle };
 }

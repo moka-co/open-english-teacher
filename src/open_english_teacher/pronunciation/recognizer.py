@@ -7,16 +7,19 @@ run `scripts/download_phonetic_assets.py` once.
 
 import io
 import json
+import logging
 import struct
 import threading
 import wave
 from itertools import accumulate, groupby
 from pathlib import Path
+from time import perf_counter
 from typing import Any, Protocol
 
 MODEL_NAME = "facebook/wav2vec2-xlsr-53-espeak-cv-ft"
 MODEL_SAMPLE_RATE = 16000
 BLANK_ID = 0
+logger = logging.getLogger(__name__)
 
 
 class PhonemeRecognizer(Protocol):
@@ -71,6 +74,8 @@ class Wav2Vec2PhonemeRecognizer:
                 from huggingface_hub import hf_hub_download
                 from transformers import AutoFeatureExtractor, Wav2Vec2ForCTC
 
+                started = perf_counter()
+                logger.info("Loading phonetic model %s...", MODEL_NAME)
                 extractor = AutoFeatureExtractor.from_pretrained(MODEL_NAME, local_files_only=True)
                 model = Wav2Vec2ForCTC.from_pretrained(MODEL_NAME, local_files_only=True)
                 model.eval()
@@ -79,7 +84,16 @@ class Wav2Vec2PhonemeRecognizer:
                 vocab = json.loads(Path(vocab_path).read_text(encoding="utf-8"))
                 tokens = {token_id: token for token, token_id in vocab.items()}
                 self._loaded = (extractor, model, tokens)
+                logger.info(
+                    "Phonetic model %s ready in %.2fs",
+                    MODEL_NAME,
+                    perf_counter() - started,
+                )
         return self._loaded
+
+    def warmup(self) -> None:
+        """Pre-load the phonetic model into memory."""
+        self._load()
 
     def recognise(self, wav_bytes: bytes) -> list[str]:
         extractor, model, tokens = self._load()

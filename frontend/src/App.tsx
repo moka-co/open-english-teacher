@@ -24,7 +24,12 @@ import {
   fetchStatistics,
   type SessionStatsSummary,
 } from "./api/statistics";
-import { sendVoiceChat, transcribeVoice } from "./api/voice";
+import {
+  type ModelsWarmupStatus,
+  fetchModelsStatus,
+  sendVoiceChat,
+  transcribeVoice,
+} from "./api/voice";
 import {
   type ActiveSessionPayload,
   type SessionSummary,
@@ -42,6 +47,7 @@ import { PinUnlockScreen } from "./components/PinUnlockScreen";
 import { ReviewScreen } from "./components/ReviewScreen";
 import { Sidebar, type SidebarSection } from "./components/Sidebar";
 import { StatisticsScreen } from "./components/StatisticsScreen";
+import { SpinnerIcon } from "./components/icons";
 
 function tutorMessage({ reply, examples }: ChatResponse): ChatMessage {
   return {
@@ -67,6 +73,10 @@ export default function App() {
   const [lastSession, setLastSession] = useState<SessionStatsSummary | null>(
     null,
   );
+  const [modelsStatus, setModelsStatus] = useState<ModelsWarmupStatus>({
+    loading: false,
+    step: null,
+  });
 
   const practiceSelection: PracticeSelection = {
     topic: selectedTopic || undefined,
@@ -123,6 +133,27 @@ export default function App() {
   }, [loadInitialData]);
 
   useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = () => {
+      void fetchModelsStatus().then((status) => {
+        if (cancelled) {
+          return;
+        }
+        setModelsStatus(status);
+        if (status.loading) {
+          timer = setTimeout(poll, 1500);
+        }
+      });
+    };
+    poll();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  useEffect(() => {
     function handlePageHide() {
       if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
         navigator.sendBeacon("/api/sessions/end");
@@ -170,11 +201,23 @@ export default function App() {
   }
 
   async function handleVoiceRecorded(wavBase64: string) {
-    const spoken = (transcript: string | null): ChatMessage => ({
-      role: "user",
-      content: `🎤 ${transcript || "Voice message"}`,
-    });
-    setMessages([...messages, spoken(null)]);
+    const priorMessages = messages;
+    const userIndex = priorMessages.length;
+    const localAudioUrl = `data:audio/wav;base64,${wavBase64}`;
+    const patchPendingUser = (patch: Partial<ChatMessage>) => {
+      setMessages((prev) =>
+        prev.map((msg, idx) => (idx === userIndex ? { ...msg, ...patch } : msg)),
+      );
+    };
+
+    setMessages([
+      ...priorMessages,
+      {
+        role: "user",
+        content: "🎤 Voice message",
+        audio_url: localAudioUrl,
+      },
+    ]);
     setError(null);
     setIsLoading(true);
 
@@ -185,7 +228,7 @@ export default function App() {
       .then((transcript) => {
         quickTranscript = transcript;
         if (transcript && !replied) {
-          setMessages([...messages, spoken(transcript)]);
+          patchPendingUser({ content: `🎤 ${transcript}` });
         }
       })
       .catch(() => {});
@@ -193,25 +236,42 @@ export default function App() {
     try {
       const data = await sendVoiceChat(
         wavBase64,
-        messages,
+        priorMessages,
         activeSessionId,
         practiceSelection,
-      );
-      setActiveModel(data.model);
-      setMessages([
-        ...messages,
-        {
-          ...spoken(data.transcript || quickTranscript),
-          audio_path: data.audio_path,
-          words: data.words?.length ? data.words : undefined,
+        (event) => {
+          if (event.type === "saved") {
+            patchPendingUser({
+              audio_path: event.audio_path,
+              audio_url: undefined,
+            });
+          } else if (event.type === "scored" && event.words.length > 0) {
+            patchPendingUser({ words: event.words });
+          }
         },
-        tutorMessage(data),
-      ]);
+      );
+      replied = true;
+      setActiveModel(data.model);
+      setMessages((prev) => {
+        const finalTranscript = data.transcript || quickTranscript;
+        const updated = prev.map((msg, idx) =>
+          idx === userIndex
+            ? {
+                ...msg,
+                content: `🎤 ${finalTranscript || "Voice message"}`,
+                audio_path: data.audio_path,
+                audio_url: undefined,
+                words: data.words?.length ? data.words : msg.words,
+              }
+            : msg,
+        );
+        return [...updated, tutorMessage(data)];
+      });
       refreshSessionList();
     } catch (err) {
+      replied = true;
       applyApiError(err);
     } finally {
-      replied = true;
       setIsLoading(false);
     }
   }
@@ -351,6 +411,12 @@ export default function App() {
             </p>
           </div>
           <div className="flex items-center gap-3">
+            {modelsStatus.loading && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-600">
+                <SpinnerIcon className="h-3 w-3" />
+                Loading speech models…
+              </span>
+            )}
             {activeModel && (
               <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
                 Connected · {activeModel}
@@ -387,6 +453,13 @@ export default function App() {
             <ChatThread
               messages={messages}
               isLoading={isLoading}
+              loadingLabel={
+                modelsStatus.loading
+                  ? modelsStatus.step
+                    ? `${modelsStatus.step}…`
+                    : "Loading speech models…"
+                  : undefined
+              }
               error={error}
               sessionId={activeSessionId}
               lastSession={lastSession}
