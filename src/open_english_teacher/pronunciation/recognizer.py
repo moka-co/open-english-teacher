@@ -76,12 +76,15 @@ class Wav2Vec2PhonemeRecognizer:
 
                 started = perf_counter()
                 logger.info("Loading phonetic model %s...", MODEL_NAME)
-                extractor = AutoFeatureExtractor.from_pretrained(MODEL_NAME, local_files_only=True)
-                model = Wav2Vec2ForCTC.from_pretrained(MODEL_NAME, local_files_only=True)
-                model.eval()
                 # The vocabulary is read directly: the tokenizer would need eSpeak installed.
-                vocab_path = hf_hub_download(MODEL_NAME, "vocab.json", local_files_only=True)
-                vocab = json.loads(Path(vocab_path).read_text(encoding="utf-8"))
+                vocab_path = Path(hf_hub_download(MODEL_NAME, "vocab.json", local_files_only=True))
+                vocab = json.loads(vocab_path.read_text(encoding="utf-8"))
+                # Loaded by folder: given the Hub name, transformers contacts Hugging Face on
+                # every start to look for a converted copy, even with local_files_only.
+                model_dir = vocab_path.parent
+                extractor = AutoFeatureExtractor.from_pretrained(model_dir, local_files_only=True)
+                model = Wav2Vec2ForCTC.from_pretrained(model_dir, local_files_only=True)
+                model.eval()
                 tokens = {token_id: token for token, token_id in vocab.items()}
                 self._loaded = (extractor, model, tokens)
                 logger.info(
