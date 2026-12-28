@@ -225,7 +225,7 @@ def test_delete_my_data_when_called_wipes_personal_data_and_keeps_user_and_tts(
     assert res.status_code == 200
     payload = res.json()
     assert payload["messages"] == []
-    assert len(payload["sessions"]) == 1
+    assert payload["sessions"] == []
     assert tts_file.exists()
     assert status["registered"] is True
     assert status["native_language"] == "italian"

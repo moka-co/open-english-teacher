@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import App from "./App";
@@ -125,7 +125,7 @@ test("test_sidebar_when_section_selected_switches_view", () => {
   expect(screen.getByRole("textbox")).toBeVisible();
 });
 
-test("test_home_when_empty_renders_direct_chat_without_preset_buttons", () => {
+test("test_home_when_empty_offers_start_buttons_and_direct_chat", () => {
   // Arrange
   render(<App />);
 
@@ -136,12 +136,10 @@ test("test_home_when_empty_renders_direct_chat_without_preset_buttons", () => {
   // Assert
   expect(textbox).toBeVisible();
   expect(sendButton).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: /start practice/i }),
-  ).toBeNull();
-  expect(
-    screen.queryByRole("button", { name: /phrase to say out loud/i }),
-  ).toBeNull();
+  expect(screen.getByRole("button", { name: "Start practising" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /^Review \d/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Just chat" }));
+  expect(textbox).toHaveFocus();
 });
 
 
@@ -439,7 +437,7 @@ test("test_sidebar_when_previous_session_clicked_loads_its_messages", async () =
   expect(await screen.findByText("Restored earlier reply.")).toBeVisible();
 });
 
-test("test_sidebar_when_delete_all_chats_clicked_clears_history", async () => {
+test("test_settings_when_delete_all_chats_confirmed_clears_history", async () => {
   // Arrange
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === "/api/sessions/current") {
@@ -503,7 +501,18 @@ test("test_sidebar_when_delete_all_chats_clicked_clears_history", async () => {
   await screen.findByRole("button", { name: "First chat" });
 
   // Act
+  expect(screen.queryByRole("button", { name: "Delete all chats" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  expect(screen.getByRole("heading", { name: "My Data" })).toBeVisible();
+  expect(
+    within(screen.getByRole("navigation", { name: "Primary" })).queryByText("Settings"),
+  ).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Delete all chats" }));
+  expect(screen.getByText(/topic progress and reviews/)).toBeVisible();
+  expect(fetchMock).not.toHaveBeenCalledWith("/api/sessions", expect.anything());
+  fireEvent.click(screen.getByRole("button", { name: "Confirm delete all chats" }));
+  expect(await screen.findByText("All chats deleted.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Home" }));
 
   // Assert
   expect(

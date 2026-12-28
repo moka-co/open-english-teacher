@@ -1,8 +1,10 @@
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+
 import type { ChatErrorState, ChatMessage } from "../api/chat";
 import type { SessionStatsSummary } from "../api/statistics";
 import { LastSessionBanner } from "./LastSessionBanner";
 import { MarkdownMessage } from "./MarkdownMessage";
-import { PronunciationExamples } from "./PronunciationExamples";
+import { plainText, PronunciationExamples } from "./PronunciationExamples";
 import { ReplayButton } from "./ReplayButton";
 import { ScoredWordsStrip } from "./ScoredWordsStrip";
 
@@ -13,7 +15,14 @@ interface ChatThreadProps {
   error: ChatErrorState | null;
   sessionId?: number | null;
   lastSession?: SessionStatsSummary | null;
+  /** Sentence shown on the practice card, so the examples do not repeat it. */
+  currentSentence?: string;
+  /** Buttons shown while the chat is empty. */
+  startActions?: ReactNode;
 }
+
+// Close enough to the bottom to count as "reading the latest message".
+const FOLLOW_DISTANCE_PX = 80;
 
 export function ChatThread({
   messages,
@@ -22,20 +31,67 @@ export function ChatThread({
   error,
   sessionId,
   lastSession,
+  currentSentence,
+  startActions,
 }: ChatThreadProps) {
+  const logRef = useRef<HTMLDivElement>(null);
+  const isFollowingRef = useRef(true);
+  const seenRef = useRef({ count: 0, sessionId });
+
+  // Follow new messages, unless the student scrolled up to read something.
+  useLayoutEffect(() => {
+    const seen = seenRef.current;
+    const justSent = messages.length > seen.count && messages[messages.length - 1].role === "user";
+    if (justSent || seen.sessionId !== sessionId) {
+      isFollowingRef.current = true;
+    }
+    seenRef.current = { count: messages.length, sessionId };
+    if (logRef.current && isFollowingRef.current && messages.length > 0) {
+      logRef.current.scrollTop = logRef.current.scrollHeight;
+    }
+  }, [messages, isLoading, error, sessionId]);
+
+  // The practice card below changes the height of the chat when it appears.
+  useEffect(() => {
+    const log = logRef.current;
+    if (!log || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      if (isFollowingRef.current) {
+        log.scrollTop = log.scrollHeight;
+      }
+    });
+    observer.observe(log);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="flex-1 overflow-y-auto px-8 py-6">
+    <div
+      ref={logRef}
+      role="log"
+      aria-label="Conversation"
+      onScroll={({ currentTarget: log }) => {
+        isFollowingRef.current =
+          log.scrollHeight - log.scrollTop - log.clientHeight < FOLLOW_DISTANCE_PX;
+      }}
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-8"
+    >
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
         {messages.length === 0 ? (
           <>
             {lastSession && <LastSessionBanner summary={lastSession} />}
-            <p className="py-16 text-center text-sm text-slate-500">
+            <p className="pt-12 text-center text-sm text-slate-500">
               Chat with your English tutor to start practising.
             </p>
+            {startActions}
           </>
         ) : (
           messages.map((message, index) => {
             const isUser = message.role === "user";
+            const examples = message.examples?.filter(
+              (item) => !currentSentence || plainText(item) !== plainText(currentSentence),
+            );
             return (
               <div
                 key={index}
@@ -51,26 +107,33 @@ export function ChatThread({
                       audioUrl={message.audio_url}
                     />
                   )}
-                  <div
-                    className={`max-w-xl rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                      isUser
-                        ? "whitespace-pre-wrap bg-blue-600 text-white"
-                        : "border border-slate-200 bg-white text-slate-800 shadow-xs"
-                    }`}
-                  >
-                    {isUser ? (
-                      message.content
-                    ) : (
-                      <MarkdownMessage content={message.content} />
-                    )}
-                  </div>
+                  {isUser && message.words?.length ? (
+                    <ScoredWordsStrip
+                      words={message.words}
+                      audioPath={message.audio_path}
+                      audioUrl={message.audio_url}
+                      sessionId={sessionId}
+                    />
+                  ) : (
+                    <div
+                      className={`max-w-xl rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                        isUser
+                          ? "whitespace-pre-wrap bg-blue-600 text-white"
+                          : "border border-slate-200 bg-white text-slate-800 shadow-xs"
+                      }`}
+                    >
+                      {isUser ? (
+                        message.content
+                      ) : (
+                        <MarkdownMessage content={message.content} />
+                      )}
+                    </div>
+                  )}
                 </div>
-                {isUser && !!message.words?.length && (
-                  <ScoredWordsStrip words={message.words} />
-                )}
-                {!isUser && !!message.examples?.length && (
+                {!isUser && !!examples?.length && (
                   <PronunciationExamples
-                    examples={message.examples}
+                    examples={examples}
+                    messageText={message.content}
                     sessionId={sessionId}
                   />
                 )}

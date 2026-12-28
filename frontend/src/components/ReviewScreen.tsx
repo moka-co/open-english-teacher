@@ -5,6 +5,8 @@ import {
   type ReviewAttemptResult,
   type ReviewCard,
 } from "../api/review";
+import { formatWhen } from "../api/dates";
+import { useRecordingShortcut } from "../audio/useRecordingShortcut";
 import { useVoiceRecorder } from "../audio/useVoiceRecorder";
 import { PronunciationExamples } from "./PronunciationExamples";
 import { ReplayButton } from "./ReplayButton";
@@ -102,8 +104,8 @@ export function ReviewScreen({ sessionId, onReviewed }: ReviewScreenProps) {
     onError: (err) => setError(err.message),
   });
 
-  const handleNextCard = useCallback(() => {
-    setDueCards((prev) => prev.slice(1));
+  const goToNextCard = useCallback((keepForLater: boolean) => {
+    setDueCards(([first, ...rest]) => (keepForLater ? [...rest, first] : rest));
     setAttemptResult(null);
     setError(null);
   }, []);
@@ -117,8 +119,15 @@ export function ReviewScreen({ sessionId, onReviewed }: ReviewScreenProps) {
     [attemptResult],
   );
 
+  useRecordingShortcut({
+    enabled: currentCard !== null && !submitting && !canAdvance,
+    isRecording: recorder.isRecording,
+    toggle: recorder.toggleRecording,
+    cancel: recorder.cancelRecording,
+  });
+
   return (
-    <div className="flex-1 overflow-y-auto p-8">
+    <div className="flex-1 overflow-y-auto px-4 py-8 md:px-8">
       <div className="mx-auto flex max-w-2xl flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-slate-900">Review</h2>
@@ -140,7 +149,7 @@ export function ReviewScreen({ sessionId, onReviewed }: ReviewScreenProps) {
             </p>
             <p className="mt-2 text-sm text-slate-600">
               {upcomingCount > 0
-                ? `${upcomingCount} upcoming scheduled ${upcomingCount === 1 ? "review" : "reviews"}${nextDueAt ? ` (next: ${nextDueAt})` : ""}.`
+                ? `${upcomingCount} upcoming scheduled ${upcomingCount === 1 ? "review" : "reviews"}${nextDueAt ? ` (next: ${formatWhen(nextDueAt)})` : ""}.`
                 : "Practice new sentences in Chat to build your spaced review queue."}
             </p>
           </div>
@@ -170,6 +179,9 @@ export function ReviewScreen({ sessionId, onReviewed }: ReviewScreenProps) {
                 isRecording={recorder.isRecording}
                 disabled={submitting || canAdvance}
                 onToggle={recorder.toggleRecording}
+                onCancel={recorder.cancelRecording}
+                getLevel={recorder.getLevel}
+                prominent
               />
               {attemptResult?.audio_path && (
                 <ReplayButton audioPath={attemptResult.audio_path} />
@@ -177,10 +189,20 @@ export function ReviewScreen({ sessionId, onReviewed }: ReviewScreenProps) {
               {canAdvance && (
                 <button
                   type="button"
-                  onClick={handleNextCard}
+                  onClick={() => goToNextCard(false)}
                   className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
                 >
                   Next card
+                </button>
+              )}
+              {!canAdvance && dueCards.length > 1 && (
+                <button
+                  type="button"
+                  disabled={submitting || recorder.isRecording}
+                  onClick={() => goToNextCard(true)}
+                  className="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+                >
+                  Skip for now
                 </button>
               )}
             </div>
@@ -200,7 +222,11 @@ export function ReviewScreen({ sessionId, onReviewed }: ReviewScreenProps) {
                 </div>
 
                 {attemptResult.words.length > 0 && (
-                  <ScoredWordsStrip words={attemptResult.words} />
+                  <ScoredWordsStrip
+                    words={attemptResult.words}
+                    audioPath={attemptResult.audio_path}
+                    sessionId={sessionId}
+                  />
                 )}
 
                 {attemptResult.examples.length > 0 && (

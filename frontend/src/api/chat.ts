@@ -84,11 +84,13 @@ export function sendChatMessages(
   messages: ChatMessage[],
   sessionId: number | null,
   selection?: PracticeSelection,
+  focusWords?: string[],
 ) {
   return postTutorEndpoint<ChatResponse>("/api/chat", {
     messages,
     session_id: sessionId ?? undefined,
     topic: selection?.topic || undefined,
     difficulty: selection?.difficulty || undefined,
+    focus_words: focusWords?.length ? focusWords : undefined,
   });
 }

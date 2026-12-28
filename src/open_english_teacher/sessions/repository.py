@@ -292,19 +292,34 @@ class SessionStore:
             )
         return messages
 
+    def _get_first_topic(self, session_id: int) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT topic FROM sentences WHERE session_id = ? ORDER BY id LIMIT 1",
+                (session_id,),
+            ).fetchone()
+        return str(row["topic"]) if row is not None else None
+
     def to_summary(self, record: SessionRecord) -> SessionSummaryItem:
         """Build a sidebar summary item for a session record."""
+        messages = self.get_messages(record.id)
         return SessionSummaryItem(
             **record.model_dump(),
             title=default_title(record.started_at),
-            message_count=len(self.get_messages(record.id)),
+            topic=self._get_first_topic(record.id),
+            message_count=len(messages),
+            tutor_replied=any(message.role == "assistant" for message in messages),
         )
 
     def list_sessions(self) -> list[SessionSummaryItem]:
-        """Return all sessions ordered newest first."""
-        with self._connect() as conn:
-            rows = conn.execute("SELECT * FROM sessions ORDER BY id DESC").fetchall()
-        return [self.to_summary(SessionRecord(**row)) for row in rows]
+        """Return the chats where the tutor has answered at least once, newest first.
+
+        The app opens an empty chat on every start and after each deletion, so listing
+        those would show entries that seem impossible to delete. A practice sentence also
+        counts as an answer: it remains when "keep my data" is off and messages are erased.
+        """
+        summaries = [self.to_summary(record) for record in self.list_session_records()]
+        return [item for item in summaries if item.tutor_replied or item.topic]
 
     def compute_session_minutes(self, session_id: int) -> float:
         """Compute active minutes for a session from its user-action events."""

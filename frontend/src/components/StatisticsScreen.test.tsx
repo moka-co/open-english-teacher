@@ -164,81 +164,50 @@ describe("StatisticsScreen", () => {
     expect(screen.getAllByText("4.2 min").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("test_statistics_screen_when_data_controls_used_updates_settings_and_deletes_data", async () => {
+  it("test_statistics_screen_when_words_and_reviews_wait_puts_them_first_with_actions", async () => {
     // Arrange
-    const onDataDeleted = vi.fn();
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url === "/api/statistics") {
-        return new Response(
-          JSON.stringify({
-            last_session: null,
-            current_session: null,
-            totals: {
-              total_sessions: 0,
-              new_words_learned: 0,
-              words_corrected: 0,
-              minutes_active: 0,
-              completed_topics: 0,
-              total_topics: 1,
-              missing_topics: 1,
-              total_learned_sentences: 0,
-              total_target_sentences: 60,
-            },
-            topics: [],
-            missing_topics: ["sport"],
-            difficult_words: [],
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      if (url === "/api/user/settings" && (!init?.method || init.method === "GET")) {
-        return new Response(
-          JSON.stringify({ native_language: "italian", keep_data: true }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      if (url === "/api/user/settings" && init?.method === "PATCH") {
-        return new Response(
-          JSON.stringify({ native_language: "italian", keep_data: false }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      if (url === "/api/user/delete-data") {
-        return new Response(
-          JSON.stringify({
-            session: {
-              id: 2,
-              title: "1 Jan, 10:00",
-              started_at: "2026-01-01T10:00:00Z",
-              ended_at: null,
-              minutes_active: null,
-              message_count: 0,
-            },
-            messages: [],
-            sessions: [],
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } },
-        );
-      }
-      return new Response("{}", { status: 404 });
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    render(<StatisticsScreen onDataDeleted={onDataDeleted} />);
+    const onPractiseWords = vi.fn();
+    const onReview = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          last_session: null,
+          current_session: null,
+          totals: {
+            total_sessions: 1,
+            new_words_learned: 2,
+            words_corrected: 1,
+            minutes_active: 4.2,
+            completed_topics: 0,
+            total_topics: 1,
+            missing_topics: 1,
+            total_learned_sentences: 9,
+            total_target_sentences: 60,
+            new_sentences_this_week: 7,
+          },
+          topics: [],
+          missing_topics: ["sport"],
+          difficult_words: [
+            { word: "weather", phonemes: "w", status: "wrong", times_wrong: 5 },
+            { word: "ancient", phonemes: "e", status: "corrected", times_wrong: 4 },
+          ],
+        }),
+      }),
+    );
+    render(
+      <StatisticsScreen dueCount={2} onPractiseWords={onPractiseWords} onReview={onReview} />,
+    );
 
     // Act
-    const keepDataSelect = await screen.findByLabelText("Keep my data");
-    fireEvent.change(keepDataSelect, { target: { value: "no" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Practise these" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review 2 sentences" }));
 
     // Assert
-    expect(await screen.findByText("Preferences saved.")).toBeInTheDocument();
-
-    // Act
-    fireEvent.click(screen.getByRole("button", { name: "Delete my data" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm delete my data" }));
-
-    // Assert
-    expect(await screen.findByText("All personal data deleted.")).toBeInTheDocument();
-    expect(onDataDeleted).toHaveBeenCalledTimes(1);
+    expect(onPractiseWords).toHaveBeenCalledWith(["weather"]);
+    expect(onReview).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("New sentences this week").parentElement).toHaveTextContent("7");
+    expect(screen.queryByText(/Topics still missing/)).toBeNull();
   });
 });

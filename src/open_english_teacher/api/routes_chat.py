@@ -12,9 +12,16 @@ from open_english_teacher.api.errors import (
     run_tutor_turn,
     to_langchain_messages,
 )
-from open_english_teacher.api.schemas import ChatRequest, ChatResponse, PracticeOptionsResponse
+from open_english_teacher.api.schemas import (
+    ChatRequest,
+    ChatResponse,
+    CurrentPracticeResponse,
+    CurrentSentenceItem,
+    PracticeOptionsResponse,
+)
 from open_english_teacher.config import DEFAULT_SETTINGS, Settings
 from open_english_teacher.logging import EventLogger, UserActionEvent
+from open_english_teacher.practice import PracticeService
 from open_english_teacher.sessions import SessionStore
 
 OPENING_INSTRUCTION = (
@@ -29,6 +36,7 @@ def create_chat_router(
     model_name: str,
     event_logger: EventLogger,
     session_store: SessionStore,
+    practice_service: PracticeService,
     settings: Settings = DEFAULT_SETTINGS,
 ) -> APIRouter:
     """Create the router for tutor chat and session-start endpoints."""
@@ -40,6 +48,25 @@ def create_chat_router(
         return PracticeOptionsResponse(
             themes=list(settings.load_themes()),
             difficulties=["easy", "medium", "hard"],
+        )
+
+    @router.get("/api/practice/current")
+    def current_practice(session_id: int) -> CurrentPracticeResponse:
+        """Return the sentence waiting to be read aloud in a chat, and which try comes next."""
+        current = practice_service.get_current_practice(session_id)
+        if current is None:
+            return CurrentPracticeResponse()
+        sentence = current.sentence
+        return CurrentPracticeResponse(
+            sentence=CurrentSentenceItem(
+                id=sentence.id,
+                topic=sentence.topic,
+                text=sentence.text,
+                difficulty=sentence.difficulty,
+                is_review=current.is_review,
+                attempt=current.attempt,
+                max_attempts=current.max_attempts,
+            )
         )
 
     @router.post("/api/session/start", response_model_exclude_none=True)
@@ -82,6 +109,7 @@ def create_chat_router(
             session_id=session_id,
             topic=selected_topic,
             difficulty=request.difficulty,
+            focus_words=request.focus_words,
         )
 
         if session_id is not None:

@@ -153,6 +153,15 @@ class SentenceStore:
             counts.setdefault(topic, {})[difficulty] = int(row["cnt"])
         return counts
 
+    def count_learned_since(self, since: str) -> int:
+        """Count learned sentences that were first practised at or after `since`."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) FROM sentences WHERE passed = 1 AND created_at >= ?",
+                (since,),
+            ).fetchone()
+        return int(row[0])
+
     def get_last_topic(self) -> str | None:
         with self._connect() as conn:
             row = conn.execute("SELECT topic FROM sentences ORDER BY id DESC LIMIT 1").fetchone()

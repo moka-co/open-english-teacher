@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, SerializerFunctionWrapHandler, model_serializer
+from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer
 
 from open_english_teacher.pronunciation.models import WordScore
 
@@ -25,12 +25,14 @@ class SessionSummaryItem(BaseModel):
 
     id: int
     title: str
+    topic: str | None = None
     started_at: str
     ended_at: str | None = None
     new_words_learned: int = 0
     words_corrected: int = 0
     minutes_active: float | None = None
     message_count: int = 0
+    tutor_replied: bool = Field(default=False, exclude=True)
 
 
 class SessionMessageItem(BaseModel):

@@ -1,3 +1,5 @@
+import type { RefObject } from "react";
+
 import {
   DEFAULT_B2_THEMES,
   DIFFICULTY_OPTIONS,
@@ -13,6 +15,11 @@ interface ChatComposerProps {
   onChange: (value: string) => void;
   onSubmit: () => void;
   onToggleRecording: () => void;
+  onCancelRecording?: () => void;
+  getLevel?: () => number;
+  /** False while the practice card shows its own microphone. */
+  showMicrophone?: boolean;
+  messageBoxRef?: RefObject<HTMLTextAreaElement | null>;
   themes?: readonly string[];
   topic?: string;
   difficulty?: Difficulty | "";
@@ -29,6 +36,10 @@ export function ChatComposer({
   onChange,
   onSubmit,
   onToggleRecording,
+  onCancelRecording,
+  getLevel,
+  showMicrophone = true,
+  messageBoxRef,
   themes = DEFAULT_B2_THEMES,
   topic = "",
   difficulty = "",
@@ -36,7 +47,7 @@ export function ChatComposer({
   onDifficultyChange = noop,
 }: ChatComposerProps) {
   return (
-    <div className="shrink-0 border-t border-slate-200 bg-white px-8 py-4">
+    <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-4 md:px-8">
       <div className="mx-auto mb-2.5 flex max-w-3xl flex-wrap items-center gap-3">
         <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
           <span>Topic</span>
@@ -80,9 +91,10 @@ export function ChatComposer({
           event.preventDefault();
           onSubmit();
         }}
-        className="mx-auto flex max-w-3xl items-end gap-3"
+        className="mx-auto flex max-w-3xl flex-wrap items-end justify-end gap-3"
       >
         <textarea
+          ref={messageBoxRef}
           aria-label="Message"
           rows={2}
           value={value}
@@ -94,13 +106,17 @@ export function ChatComposer({
             }
           }}
           placeholder="Message your English tutor..."
-          className="flex-1 resize-none rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
+          className="min-w-40 flex-1 resize-none rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
         />
-        <VoiceRecordButton
-          isRecording={isRecording}
-          disabled={isLoading}
-          onToggle={onToggleRecording}
-        />
+        {showMicrophone && (
+          <VoiceRecordButton
+            isRecording={isRecording}
+            disabled={isLoading}
+            onToggle={onToggleRecording}
+            onCancel={onCancelRecording}
+            getLevel={getLevel}
+          />
+        )}
         <button
           type="submit"
           disabled={isLoading || !value.trim()}

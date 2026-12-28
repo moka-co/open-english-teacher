@@ -13,6 +13,8 @@ from pydantic import (
 from open_english_teacher.config import Difficulty, NativeLanguage
 from open_english_teacher.pronunciation.models import WordScore
 
+FocusWord = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+
 
 class ChatMessageInput(BaseModel):
     """Single chat message sent from the frontend."""
@@ -28,6 +30,7 @@ class ChatRequest(BaseModel):
     session_id: int | None = None
     topic: str | None = None
     difficulty: Difficulty | None = None
+    focus_words: list[FocusWord] = Field(default_factory=list, max_length=5)
 
 
 class PracticeOptionsResponse(BaseModel):
@@ -35,6 +38,24 @@ class PracticeOptionsResponse(BaseModel):
 
     themes: list[str]
     difficulties: list[Difficulty]
+
+
+class CurrentSentenceItem(BaseModel):
+    """The sentence waiting to be read aloud in a chat."""
+
+    id: int
+    topic: str
+    text: str
+    difficulty: Difficulty
+    is_review: bool
+    attempt: int
+    max_attempts: int
+
+
+class CurrentPracticeResponse(BaseModel):
+    """Response payload for GET /api/practice/current."""
+
+    sentence: CurrentSentenceItem | None = None
 
 
 class ChatResponse(BaseModel):
@@ -189,6 +210,7 @@ class OverallStatsSummary(BaseModel):
     missing_topics: int
     total_learned_sentences: int
     total_target_sentences: int
+    new_sentences_this_week: int = 0
 
 
 class TopicProgressItem(BaseModel):

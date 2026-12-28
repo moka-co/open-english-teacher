@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -14,6 +14,7 @@ _PREFERRED_TOPIC: ContextVar[str | None] = ContextVar("preferred_topic", default
 _PREFERRED_DIFFICULTY: ContextVar[Difficulty | None] = ContextVar(
     "preferred_difficulty", default=None
 )
+_FOCUS_WORDS: ContextVar[tuple[str, ...]] = ContextVar("focus_words", default=())
 
 
 @contextmanager
@@ -22,14 +23,17 @@ def bind_session_id(
     *,
     topic: str | None = None,
     difficulty: Difficulty | None = None,
+    focus_words: Sequence[str] = (),
 ) -> Iterator[None]:
     """Bind the active session_id and selector preferences for LangGraph tool calls."""
     session_token = _CURRENT_SESSION_ID.set(session_id)
     topic_token = _PREFERRED_TOPIC.set(topic)
     difficulty_token = _PREFERRED_DIFFICULTY.set(difficulty)
+    focus_token = _FOCUS_WORDS.set(tuple(focus_words))
     try:
         yield
     finally:
+        _FOCUS_WORDS.reset(focus_token)
         _PREFERRED_DIFFICULTY.reset(difficulty_token)
         _PREFERRED_TOPIC.reset(topic_token)
         _CURRENT_SESSION_ID.reset(session_token)
@@ -61,6 +65,7 @@ def create_generate_exercise_phrase_tool(
                 topic=effective_topic,
                 difficulty=effective_difficulty,
                 level=level,
+                focus_words=_FOCUS_WORDS.get(),
             )
         except ValueError as exc:
             return str(exc)

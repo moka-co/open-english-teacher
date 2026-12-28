@@ -40,6 +40,15 @@ class SentenceRecord(BaseModel):
         return json.loads(self.wrong_words) if self.wrong_words else []
 
 
+class CurrentPractice(BaseModel):
+    """The sentence the student should read aloud now, and which try comes next."""
+
+    sentence: SentenceRecord
+    is_review: bool
+    attempt: int
+    max_attempts: int
+
+
 class AttemptOutcome(BaseModel):
     """Result of evaluating one spoken attempt against an active practice sentence."""
 

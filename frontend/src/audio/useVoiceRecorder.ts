@@ -60,6 +60,8 @@ export function useVoiceRecorder({
   const releaseAudioRef = useRef<(() => void) | null>(null);
   const chunksRef = useRef<Float32Array[]>([]);
   const sampleRateRef = useRef(16000);
+  // A ref, not state: it changes many times a second and only the level bar reads it.
+  const levelRef = useRef(0);
   const silenceTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // Audio and timer callbacks outlive the render that created them.
@@ -67,10 +69,23 @@ export function useVoiceRecorder({
   callbacksRef.current = { onRecorded, onError };
 
   const teardownAudioGraph = useCallback(() => {
+    levelRef.current = 0;
     clearTimeout(silenceTimerRef.current);
     releaseAudioRef.current?.();
     releaseAudioRef.current = null;
   }, []);
+
+  const getLevel = useCallback(() => levelRef.current, []);
+
+  function cancelRecording() {
+    if (!isRecordingRef.current) {
+      return;
+    }
+    isRecordingRef.current = false;
+    setIsRecording(false);
+    teardownAudioGraph();
+    chunksRef.current = [];
+  }
 
   function stopRecording() {
     if (!isRecordingRef.current) {
@@ -144,7 +159,8 @@ export function useVoiceRecorder({
         }
         const copy = new Float32Array(event.inputBuffer.getChannelData(0));
         chunksRef.current.push(copy);
-        if (computeRms(copy) >= SILENCE_THRESHOLD) {
+        levelRef.current = computeRms(copy);
+        if (levelRef.current >= SILENCE_THRESHOLD) {
           resetSilenceTimer();
         }
       };
@@ -180,5 +196,5 @@ export function useVoiceRecorder({
     };
   }, [teardownAudioGraph]);
 
-  return { isRecording, startRecording, toggleRecording };
+  return { isRecording, startRecording, toggleRecording, cancelRecording, getLevel };
 }

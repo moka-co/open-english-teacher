@@ -1,13 +1,5 @@
 import { useEffect, useState } from "react";
 
-import {
-  deleteAllPersonalData,
-  fetchUserSettings,
-  updateUserSettings,
-  type NativeLanguage,
-  type UserSettings,
-} from "../api/auth";
-import type { ActiveSessionPayload } from "../api/sessions";
 import { formatThemeLabel } from "../api/practice";
 import {
   fetchStatistics,
@@ -17,16 +9,23 @@ import {
 import { LastSessionBanner } from "./LastSessionBanner";
 
 interface StatisticsScreenProps {
-  onDataDeleted?: (payload: ActiveSessionPayload) => void;
+  dueCount?: number;
+  /** True while the tutor is busy, so a new exercise cannot start. */
+  busy?: boolean;
+  onReview?: () => void;
+  onPractiseWords?: (words: string[]) => void;
 }
 
-export function StatisticsScreen({ onDataDeleted }: StatisticsScreenProps = {}) {
+const MAX_FOCUS_WORDS = 5;
+
+export function StatisticsScreen({
+  dueCount = 0,
+  busy = false,
+  onReview,
+  onPractiseWords,
+}: StatisticsScreenProps) {
   const [stats, setStats] = useState<StatisticsPayload | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [userSettings, setUserSettings] = useState<UserSettings | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [privacyBusy, setPrivacyBusy] = useState(false);
-  const [privacyMessage, setPrivacyMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -37,53 +36,23 @@ export function StatisticsScreen({ onDataDeleted }: StatisticsScreenProps = {}) 
       setStats(payload);
       setIsLoading(false);
     });
-    void fetchUserSettings().then((settings) => {
-      if (!active || !settings) {
-        return;
-      }
-      setUserSettings(settings);
-    });
     return () => {
       active = false;
     };
   }, []);
 
-  async function handleSettingsChange(patch: Partial<UserSettings>) {
-    setPrivacyBusy(true);
-    setPrivacyMessage(null);
-    try {
-      const updated = await updateUserSettings(patch);
-      setUserSettings(updated);
-      setPrivacyMessage("Preferences saved.");
-    } catch (err) {
-      setPrivacyMessage(err instanceof Error ? err.message : "Could not update preferences.");
-    } finally {
-      setPrivacyBusy(false);
-    }
-  }
-
-  async function handleDeleteAllData() {
-    setPrivacyBusy(true);
-    setPrivacyMessage(null);
-    try {
-      const fresh = await deleteAllPersonalData();
-      setConfirmDelete(false);
-      onDataDeleted?.(fresh);
-      const refreshedStats = await fetchStatistics();
-      setStats(refreshedStats);
-      setPrivacyMessage("All personal data deleted.");
-    } catch (err) {
-      setPrivacyMessage(err instanceof Error ? err.message : "Could not delete personal data.");
-    } finally {
-      setPrivacyBusy(false);
-    }
-  }
+  const difficultWords = stats?.difficult_words ?? [];
+  // Words already corrected come back in reviews, so practise the others first.
+  const stillWrong = difficultWords.filter((item) => item.status === "wrong");
+  const focusWords = (stillWrong.length > 0 ? stillWrong : difficultWords)
+    .slice(0, MAX_FOCUS_WORDS)
+    .map((item) => item.word);
 
   const sessionToShow = stats?.last_session ?? stats?.current_session ?? null;
   const sessionLabel = stats?.last_session ? "Last session" : "Current session";
 
   return (
-    <div className="flex-1 overflow-y-auto px-8 py-6">
+    <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8">
       <div className="mx-auto flex max-w-4xl flex-col gap-6">
         <div className="flex items-center justify-between">
           <div>
@@ -104,6 +73,53 @@ export function StatisticsScreen({ onDataDeleted }: StatisticsScreenProps = {}) 
           </div>
         ) : (
           <>
+            {dueCount > 0 && (
+              <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-5">
+                <p className="text-sm font-medium text-blue-900">
+                  {dueCount === 1 ? "A sentence is" : "Some sentences are"} ready for review.
+                </p>
+                <button
+                  type="button"
+                  onClick={onReview}
+                  className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                >
+                  Review {dueCount} {dueCount === 1 ? "sentence" : "sentences"}
+                </button>
+              </section>
+            )}
+
+            {stats.difficult_words.length > 0 && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Most missed words
+                  </h3>
+                  {onPractiseWords && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onPractiseWords(focusWords)}
+                      className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500"
+                    >
+                      Practise these
+                    </button>
+                  )}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {stats.difficult_words.map((item) => (
+                    <span
+                      key={item.word}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-700"
+                    >
+                      <span>{item.word}</span>
+                      <span className="text-red-500">/ {item.phonemes} /</span>
+                      <span className="font-semibold">×{item.times_wrong}</span>
+                    </span>
+                  ))}
+                </div>
+              </section>
+            )}
+
             {sessionToShow ? (
               <LastSessionBanner summary={sessionToShow} label={sessionLabel} />
             ) : (
@@ -139,33 +155,13 @@ export function StatisticsScreen({ onDataDeleted }: StatisticsScreenProps = {}) 
               </div>
               <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <p className="text-xs font-medium text-slate-500">
-                  Topics completed
+                  New sentences this week
                 </p>
                 <p className="mt-1 text-xl font-semibold text-slate-900">
-                  {stats.totals.completed_topics} / {stats.totals.total_topics}
+                  {stats.totals.new_sentences_this_week ?? 0}
                 </p>
               </div>
             </section>
-
-            {stats.difficult_words.length > 0 && (
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <h3 className="text-sm font-semibold text-slate-900">
-                  Most missed words
-                </h3>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {stats.difficult_words.map((item) => (
-                    <span
-                      key={item.word}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-medium text-red-700"
-                    >
-                      <span>{item.word}</span>
-                      <span className="text-red-500">/ {item.phonemes} /</span>
-                      <span className="font-semibold">×{item.times_wrong}</span>
-                    </span>
-                  ))}
-                </div>
-              </section>
-            )}
 
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -178,25 +174,9 @@ export function StatisticsScreen({ onDataDeleted }: StatisticsScreenProps = {}) 
                 </span>
               </div>
 
-              {stats.missing_topics.length > 0 ? (
-                <div className="mt-3 rounded-xl bg-slate-50 p-3">
-                  <p className="text-xs font-medium text-slate-600">
-                    Topics still missing ({stats.missing_topics.length})
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {stats.missing_topics.map((topic) => (
-                      <span
-                        key={topic}
-                        className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-700"
-                      >
-                        {formatThemeLabel(topic)}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ) : (
+              {stats.missing_topics.length === 0 && (
                 <div className="mt-3 rounded-xl bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700">
-                  All 14 B2 First topics completed
+                  All B2 First topics completed
                 </div>
               )}
 
@@ -254,99 +234,6 @@ export function StatisticsScreen({ onDataDeleted }: StatisticsScreenProps = {}) 
                     </div>
                   );
                 })}
-              </div>
-            </section>
-
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-slate-900">Data &amp; privacy</h3>
-                <p className="text-xs text-slate-500">
-                  Manage your native language focus, session retention, or delete all local practice data.
-                </p>
-              </div>
-
-              {userSettings && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="settings-native-language"
-                      className="block text-xs font-medium text-slate-700"
-                    >
-                      Native language
-                    </label>
-                    <select
-                      id="settings-native-language"
-                      disabled={privacyBusy}
-                      value={userSettings.native_language === "italian" ? "italian" : "generic"}
-                      onChange={(e) =>
-                        void handleSettingsChange({
-                          native_language: e.target.value as NativeLanguage,
-                        })
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-                    >
-                      <option value="italian">Italian</option>
-                      <option value="generic">Generic</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="settings-keep-data"
-                      className="block text-xs font-medium text-slate-700"
-                    >
-                      Keep my data
-                    </label>
-                    <select
-                      id="settings-keep-data"
-                      disabled={privacyBusy}
-                      value={userSettings.keep_data ? "yes" : "no"}
-                      onChange={(e) =>
-                        void handleSettingsChange({ keep_data: e.target.value === "yes" })
-                      }
-                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none"
-                    >
-                      <option value="yes">Yes</option>
-                      <option value="no">No</option>
-                    </select>
-                  </div>
-                </div>
-              )}
-
-              {privacyMessage && (
-                <p className="text-xs text-slate-600">{privacyMessage}</p>
-              )}
-
-              <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-3">
-                {!confirmDelete ? (
-                  <button
-                    type="button"
-                    disabled={privacyBusy}
-                    onClick={() => setConfirmDelete(true)}
-                    className="rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
-                  >
-                    Delete my data
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      disabled={privacyBusy}
-                      onClick={() => void handleDeleteAllData()}
-                      className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                    >
-                      Confirm delete my data
-                    </button>
-                    <button
-                      type="button"
-                      disabled={privacyBusy}
-                      onClick={() => setConfirmDelete(false)}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                    >
-                      Cancel
-                    </button>
-                  </>
-                )}
               </div>
             </section>
           </>

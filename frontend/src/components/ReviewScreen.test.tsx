@@ -54,6 +54,7 @@ describe("ReviewScreen", () => {
     expect(await screen.findByRole("heading", { name: "Review" })).toBeInTheDocument();
     expect(await screen.findByText("No review flashcards due right now.")).toBeInTheDocument();
     expect(screen.getByText(/2/)).toBeInTheDocument();
+    expect(screen.queryByText(/2026-12-23T/)).toBeNull();
   });
 
   it("test_review_screen_when_due_card_loaded_highlights_wrong_words_in_soft_red_without_green", async () => {
@@ -163,6 +164,10 @@ describe("ReviewScreen", () => {
 
     render(<ReviewScreen sessionId={1} />);
     await screen.findByText("24 hours");
+    fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
+    expect(screen.getByText("48 hours")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
+    expect(screen.getByText("24 hours")).toBeInTheDocument();
 
     // Act
     fireEvent.click(screen.getByRole("button", { name: "Record audio" }));

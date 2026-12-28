@@ -155,6 +155,7 @@ def create_app(
             model_name=model_name,
             event_logger=event_logger,
             session_store=session_store,
+            practice_service=practice_service,
             settings=settings,
         )
     )

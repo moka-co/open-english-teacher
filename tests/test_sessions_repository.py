@@ -68,6 +68,7 @@ def test_session_store_when_cleared_archives_old_session_and_opens_new_one(
     store = SessionStore(data_dir=tmp_path)
     first = store.get_or_create_active_session()
     store.append_message(first.id, "user", "First topic")
+    store.append_message(first.id, "assistant", "Lovely!")
 
     # Act
     second = store.clear_active_session()
@@ -76,7 +77,7 @@ def test_session_store_when_cleared_archives_old_session_and_opens_new_one(
     # Assert
     assert second.id != first.id
     assert store.get_messages(second.id) == []
-    assert [s.id for s in summaries] == [second.id, first.id]
+    assert [s.id for s in summaries] == [first.id]
     archived = next(s for s in summaries if s.id == first.id)
     assert archived.ended_at is not None
     assert archived.title == _expected_title(first.started_at)
@@ -91,6 +92,7 @@ def test_session_store_when_deleted_or_cleared_all_removes_logs_and_rows(
     store.append_message(first.id, "user", "One")
     second = store.clear_active_session()
     store.append_message(second.id, "user", "Two")
+    store.append_message(second.id, "assistant", "Well done!")
 
     # Act
     after_single_delete = store.delete_session(first.id)
@@ -103,8 +105,31 @@ def test_session_store_when_deleted_or_cleared_all_removes_logs_and_rows(
     assert remaining_ids == [second.id]
     assert not (tmp_path / "sessions" / f"session_{first.id}.jsonl").exists()
     assert after_delete_all.id != second.id
-    assert [s.id for s in final_summaries] == [after_delete_all.id]
+    assert final_summaries == []
     assert store.get_messages(after_delete_all.id) == []
+
+
+def test_list_sessions_when_tutor_has_not_answered_leaves_chat_out_even_after_deleting(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    store = SessionStore(data_dir=tmp_path)
+    used = store.get_or_create_active_session()
+    store.append_message(used.id, "user", "Hello tutor")
+    store.append_message(used.id, "assistant", "Hello!")
+    unanswered = store.clear_active_session()
+    store.append_message(unanswered.id, "user", "Anyone there?")
+    empty = store.clear_active_session()
+
+    # Act
+    before = [s.id for s in store.list_sessions()]
+    store.delete_session(empty.id)
+    store.delete_session(used.id)
+    after = store.list_sessions()
+
+    # Assert
+    assert before == [used.id]
+    assert after == []
 
 
 @pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\u0085"])

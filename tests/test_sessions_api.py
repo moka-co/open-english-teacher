@@ -82,14 +82,13 @@ def test_sessions_api_when_cleared_and_deleted_updates_history_and_active_sessio
     assert cleared.status_code == 200
     assert second_id != first_id
     assert cleared.json()["messages"] == []
-    assert len(cleared.json()["sessions"]) == 2
+    assert len(cleared.json()["sessions"]) == 1
     assert activated.status_code == 200
     assert activated.json()["session"]["id"] == first_id
     assert len(activated.json()["messages"]) == 2
     assert after_delete_one.status_code == 200
-    remaining_ids = [s["id"] for s in after_delete_one.json()["sessions"]]
-    assert first_id not in remaining_ids
-    assert second_id in remaining_ids
+    assert after_delete_one.json()["session"]["id"] != first_id
+    assert after_delete_one.json()["sessions"] == []
     assert after_delete_all.status_code == 200
-    assert len(after_delete_all.json()["sessions"]) == 1
+    assert after_delete_all.json()["sessions"] == []
     assert after_delete_all.json()["messages"] == []

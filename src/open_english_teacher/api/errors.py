@@ -1,6 +1,6 @@
 """Shared tutor invocation, message conversion and HTTP error mapping helpers."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from time import perf_counter
 from typing import Any
 
@@ -92,11 +92,14 @@ def run_tutor_turn(
     session_id: int | None = None,
     topic: str | None = None,
     difficulty: Difficulty | None = None,
+    focus_words: Sequence[str] = (),
 ) -> tuple[str, list[str] | None]:
     """Ask the tutor, log the call, and return its reply and any pronunciation examples."""
     start = perf_counter()
     try:
-        with bind_session_id(session_id, topic=topic, difficulty=difficulty):
+        with bind_session_id(
+            session_id, topic=topic, difficulty=difficulty, focus_words=focus_words
+        ):
             reply = get_graph().invoke({"messages": messages})["messages"][-1]
     except Exception as exc:
         raise chat_http_error(exc) from exc

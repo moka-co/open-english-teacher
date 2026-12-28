@@ -24,6 +24,7 @@ from open_english_teacher.practice.models import (
     REVIEW_INTERVAL_HOURS,
     REVIEW_SESSION_MIX_RATIO,
     AttemptOutcome,
+    CurrentPractice,
     ReviewOutcome,
     SentenceRecord,
     review_step_label,
@@ -113,6 +114,7 @@ class SentenceGenerator(Protocol):
         difficulty: Difficulty,
         recent_sentences: Sequence[str],
         level: str = "B2 First",
+        focus_words: Sequence[str] = (),
     ) -> str: ...
 
 
@@ -139,6 +141,7 @@ class LLMSentenceGenerator:
         difficulty: Difficulty,
         recent_sentences: Sequence[str],
         level: str = "B2 First",
+        focus_words: Sequence[str] = (),
     ) -> str:
         recent_block = (
             "\n".join(f"- {s}" for s in recent_sentences) if recent_sentences else "- (none)"
@@ -153,6 +156,10 @@ class LLMSentenceGenerator:
                 f"{guidance} Include British English sounds that are challenging for "
                 "Italian speakers (such as /θ/, /ð/, /ɪ/ vs /iː/, /h/, /ʌ/ vs /æ/, or "
                 "non-rhotic /r/)."
+            )
+        if focus_words:
+            guidance = (
+                f"{guidance}; include as many of these words as fit: {', '.join(focus_words)}"
             )
         prompt_text = load_prompt(
             "generate_exercise_phrase",
@@ -236,6 +243,27 @@ class PracticeService:
         self._active_review_by_session.pop(session_id, None)
         return None
 
+    def get_current_practice(self, session_id: int) -> CurrentPractice | None:
+        """Return the sentence waiting to be read aloud in this chat, if any."""
+        review = self.get_active_review_sentence(session_id)
+        if review is not None:
+            return CurrentPractice(
+                sentence=review,
+                is_review=True,
+                attempt=self.sentence_store.count_review_attempts_today(review.id) + 1,
+                max_attempts=MAX_REVIEW_ATTEMPTS_PER_DAY,
+            )
+        sentence = self.sentence_store.get_active_sentence(session_id)
+        if sentence is None:
+            return None
+        tries = self.sentence_store.count_attempts(session_id, sentence.id)
+        return CurrentPractice(
+            sentence=sentence,
+            is_review=False,
+            attempt=min(tries + 1, MAX_SENTENCE_TRIES),
+            max_attempts=MAX_SENTENCE_TRIES,
+        )
+
     def next_exercise_sentence(
         self,
         *,
@@ -244,13 +272,14 @@ class PracticeService:
         difficulty: Difficulty | None = None,
         level: str = "B2 First",
         now: datetime | None = None,
+        focus_words: Sequence[str] = (),
     ) -> tuple[SentenceRecord, bool]:
         target_session_id = (
             session_id
             if session_id is not None
             else self.session_store.get_or_create_active_session().id
         )
-        if topic is None and difficulty is None:
+        if topic is None and difficulty is None and not focus_words:
             due_reviews = self.sentence_store.list_due_reviews(now=now)
             themes = self.settings.load_themes()
             learned_counts = self.sentence_store.get_learned_counts()
@@ -273,6 +302,7 @@ class PracticeService:
                 topic=topic,
                 difficulty=difficulty,
                 level=level,
+                focus_words=focus_words,
             ),
             False,
         )
@@ -284,6 +314,7 @@ class PracticeService:
         topic: str | None = None,
         difficulty: Difficulty | None = None,
         level: str = "B2 First",
+        focus_words: Sequence[str] = (),
     ) -> SentenceRecord:
         themes = self.settings.load_themes()
         learned_counts = self.sentence_store.get_learned_counts()
@@ -326,6 +357,7 @@ class PracticeService:
                 difficulty=chosen_difficulty,
                 recent_sentences=recent,
                 level=level,
+                **({"focus_words": focus_words} if focus_words else {}),
             )
             generated = candidate
             if _normalize_sentence(candidate) not in recent_normalized:

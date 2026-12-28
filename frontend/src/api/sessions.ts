@@ -3,6 +3,8 @@ import { ChatApiError, type ChatMessage } from "./chat";
 export interface SessionSummary {
   id: number;
   title: string;
+  /** Theme of the first practice sentence, when the chat has one. */
+  topic?: string | null;
   started_at: string;
   ended_at: string | null;
   minutes_active: number | null;

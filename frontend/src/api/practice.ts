@@ -48,3 +48,27 @@ export async function fetchPracticeOptions(): Promise<string[] | null> {
   }
   return null;
 }
+
+export interface CurrentSentence {
+  id: number;
+  topic: string;
+  text: string;
+  difficulty: Difficulty;
+  is_review: boolean;
+  attempt: number;
+  max_attempts: number;
+}
+
+/** The sentence waiting to be read aloud in this chat, or null when there is none. */
+export async function fetchCurrentSentence(sessionId: number): Promise<CurrentSentence | null> {
+  try {
+    const response = await fetch(`/api/practice/current?session_id=${sessionId}`);
+    if (!response.ok) {
+      return null;
+    }
+    const data = (await response.json()) as { sentence?: CurrentSentence | null };
+    return data?.sentence?.text ? data.sentence : null;
+  } catch {
+    return null;
+  }
+}

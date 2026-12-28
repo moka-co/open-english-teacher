@@ -4,6 +4,15 @@ import { PlayIcon, SpinnerIcon, StopIcon } from "./icons";
 interface PronunciationExamplesProps {
   examples: string[];
   sessionId?: number | null;
+  /** Message the examples belong to: a sentence already written there is not repeated. */
+  messageText?: string;
+  /** Bigger text, for the sentence the student is about to read. */
+  large?: boolean;
+}
+
+/** Compare text without Markdown marks or spacing differences. */
+export function plainText(text: string): string {
+  return text.replace(/[*_`]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 // Matches any non-empty token: a lone punctuation mark ends up in the core group.
@@ -13,6 +22,8 @@ const TOKEN_PUNCTUATION_RE =
 export function PronunciationExamples({
   examples,
   sessionId,
+  messageText,
+  large = false,
 }: PronunciationExamplesProps) {
   const { activeKey, loadingKey, failed, toggle } = useExclusivePlayer();
   const sessionParam =
@@ -29,7 +40,7 @@ export function PronunciationExamples({
 
   return (
     <div
-      className="mt-2 flex max-w-xl flex-wrap items-center gap-2"
+      className={`${large ? "mt-1.5" : "mt-2 max-w-xl"} flex flex-wrap items-center gap-2`}
       aria-label="Pronunciation examples"
     >
       {examples.map((item, itemIdx) => {
@@ -46,12 +57,16 @@ export function PronunciationExamples({
           <PlayIcon />
         );
 
-        if (words.length === 1) {
+        const isRepeated =
+          words.length > 1 && !!messageText && plainText(messageText).includes(plainText(item));
+
+        if (words.length === 1 || isRepeated) {
+          const label = isRepeated ? "phrase: " : "";
           return (
             <button
               key={itemKey}
               {...playButtonProps(item, itemKey)}
-              aria-label={`${isPlaying ? "Stop pronunciation of" : "Pronounce"} ${item}`}
+              aria-label={`${isPlaying ? "Stop pronunciation of" : "Pronounce"} ${label}${item}`}
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 ${
                 isPlaying
                   ? "border-blue-400 bg-blue-50 text-blue-700"
@@ -59,7 +74,7 @@ export function PronunciationExamples({
               }`}
             >
               {icon}
-              <span>{item}</span>
+              <span>{isRepeated ? "Listen to the sentence" : item}</span>
             </button>
           );
         }
@@ -68,13 +83,17 @@ export function PronunciationExamples({
         return (
           <div
             key={itemKey}
-            className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs shadow-xs"
+            className={
+              large
+                ? "flex items-start gap-3 text-lg text-slate-900 md:text-xl"
+                : "flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs shadow-xs"
+            }
           >
             <button
               {...playButtonProps(item, itemKey)}
               aria-label={label}
               title={label}
-              className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 ${
+              className={`inline-flex ${large ? "h-8 w-8" : "h-6 w-6"} shrink-0 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 ${
                 isPlaying
                   ? "bg-blue-100 text-blue-700"
                   : "bg-slate-100 text-slate-600 hover:bg-blue-50 hover:text-blue-700"

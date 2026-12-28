@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   fetchAuthStatus,
@@ -16,10 +16,13 @@ import {
 import { logUserAction } from "./api/events";
 import {
   DEFAULT_B2_THEMES,
+  type CurrentSentence,
   type Difficulty,
   type PracticeSelection,
+  fetchCurrentSentence,
   fetchPracticeOptions,
 } from "./api/practice";
+import { fetchDueReviews } from "./api/review";
 import {
   fetchStatistics,
   type SessionStatsSummary,
@@ -35,16 +38,19 @@ import {
   type SessionSummary,
   activateSession,
   clearCurrentSession,
-  deleteAllSessions,
   deleteSession,
   fetchCurrentSession,
 } from "./api/sessions";
+import { useRecordingShortcut } from "./audio/useRecordingShortcut";
 import { useVoiceRecorder } from "./audio/useVoiceRecorder";
 import { ChatComposer } from "./components/ChatComposer";
 import { ChatThread } from "./components/ChatThread";
+import { HomeStart } from "./components/HomeStart";
 import { OnboardingScreen } from "./components/OnboardingScreen";
 import { PinUnlockScreen } from "./components/PinUnlockScreen";
+import { PracticeCard } from "./components/PracticeCard";
 import { ReviewScreen } from "./components/ReviewScreen";
+import { SettingsScreen } from "./components/SettingsScreen";
 import { Sidebar, type SidebarSection } from "./components/Sidebar";
 import { StatisticsScreen } from "./components/StatisticsScreen";
 import { SpinnerIcon } from "./components/icons";
@@ -78,6 +84,15 @@ export default function App() {
     step: null,
   });
 
+  const [dueCount, setDueCount] = useState(0);
+  const [currentSentence, setCurrentSentence] = useState<CurrentSentence | null>(null);
+  const [hiddenSentenceId, setHiddenSentenceId] = useState<number | null>(null);
+  // Raised after each tutor turn or review, to reload what the server tracks.
+  const [practiceVersion, setPracticeVersion] = useState(0);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const activeSessionIdRef = useRef<number | null>(null);
+  const messageBoxRef = useRef<HTMLTextAreaElement>(null);
+
   const practiceSelection: PracticeSelection = {
     topic: selectedTopic || undefined,
     difficulty: selectedDifficulty || undefined,
@@ -87,6 +102,10 @@ export default function App() {
     if (!payload?.session || !Array.isArray(payload.messages)) {
       return;
     }
+    if (payload.session.id !== activeSessionIdRef.current) {
+      setCurrentSentence(null);
+    }
+    activeSessionIdRef.current = payload.session.id;
     setActiveSessionId(payload.session.id);
     setMessages(payload.messages);
     setSessions(Array.isArray(payload.sessions) ? payload.sessions : []);
@@ -131,6 +150,25 @@ export default function App() {
       cancelData();
     };
   }, [loadInitialData]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchDueReviews().then((queue) => {
+      if (!cancelled) {
+        setDueCount(queue?.due_cards.length ?? 0);
+      }
+    });
+    if (activeSessionId !== null) {
+      void fetchCurrentSentence(activeSessionId).then((sentence) => {
+        if (!cancelled) {
+          setCurrentSentence(sentence);
+        }
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSessionId, practiceVersion]);
 
   useEffect(() => {
     let cancelled = false;
@@ -187,7 +225,8 @@ export default function App() {
     );
   }
 
-  function refreshSessionList() {
+  function refreshAfterPractice() {
+    setPracticeVersion((version) => version + 1);
     if (activeSessionId === null) {
       return;
     }
@@ -267,7 +306,7 @@ export default function App() {
         );
         return [...updated, tutorMessage(data)];
       });
-      refreshSessionList();
+      refreshAfterPractice();
     } catch (err) {
       replied = true;
       applyApiError(err);
@@ -276,9 +315,16 @@ export default function App() {
     }
   }
 
-  const { isRecording, toggleRecording } = useVoiceRecorder({
+  const { isRecording, toggleRecording, cancelRecording, getLevel } = useVoiceRecorder({
     onRecorded: handleVoiceRecorded,
     onError: setError,
+  });
+  const isUnlocked = !authStatus || (authStatus.registered && authStatus.unlocked);
+  useRecordingShortcut({
+    enabled: activeSection === "home" && isUnlocked && !isLoading,
+    isRecording,
+    toggle: toggleRecording,
+    cancel: cancelRecording,
   });
 
   async function handleClearSession(actionName: string) {
@@ -316,13 +362,17 @@ export default function App() {
       return;
     }
 
-    const nextMessages: ChatMessage[] = [
-      ...messages,
-      { role: "user", content: trimmed },
-    ];
+    setInput("");
+    await sendText(trimmed);
+  }
+
+  async function sendText(content: string, focusWords?: string[]) {
+    if (isLoading) {
+      return;
+    }
+    const nextMessages: ChatMessage[] = [...messages, { role: "user", content }];
 
     setMessages(nextMessages);
-    setInput("");
     setError(null);
     setIsLoading(true);
 
@@ -331,10 +381,11 @@ export default function App() {
         nextMessages,
         activeSessionId,
         practiceSelection,
+        focusWords,
       );
       setActiveModel(data.model);
       setMessages((prev) => [...prev, tutorMessage(data)]);
-      refreshSessionList();
+      refreshAfterPractice();
     } catch (err) {
       applyApiError(err);
     } finally {
@@ -343,7 +394,12 @@ export default function App() {
   }
 
   function handleSelectSection(section: SidebarSection) {
+    // The chat recorder has no visible button on the other screens.
+    if (section !== "home") {
+      cancelRecording();
+    }
     setActiveSection(section);
+    setIsMenuOpen(false);
     logUserAction("sidebar_section_selected", { section }, activeSessionId);
   }
 
@@ -354,6 +410,8 @@ export default function App() {
     setError(null);
     try {
       applySessionPayload(await request());
+      // Deleting a chat also deletes its reviews.
+      setPracticeVersion((version) => version + 1);
     } catch (err) {
       applyApiError(err);
     }
@@ -382,31 +440,48 @@ export default function App() {
     );
   }
 
+  const cardSentence =
+    currentSentence && currentSentence.id !== hiddenSentenceId ? currentSentence : null;
+
   return (
-    <div className="flex h-screen bg-slate-50 text-slate-900">
+    <div className="flex h-dvh bg-slate-50 text-slate-900">
       <Sidebar
         activeSection={activeSection}
         sessions={sessions}
         activeSessionId={activeSessionId}
+        dueCount={dueCount}
+        isOpen={isMenuOpen}
+        onClose={() => setIsMenuOpen(false)}
         onSelectSection={handleSelectSection}
-        onNewSession={() => void handleClearSession("new_session_clicked")}
-        onSelectSession={(id) =>
+        onNewSession={() => {
+          setIsMenuOpen(false);
+          void handleClearSession("new_session_clicked");
+        }}
+        onSelectSession={(id) => {
+          setIsMenuOpen(false);
           void changeSession(() => {
             setActiveSection("home");
             return activateSession(id);
-          })
-        }
+          });
+        }}
         onDeleteSession={(id) => void changeSession(() => deleteSession(id))}
-        onDeleteAllSessions={() => void changeSession(deleteAllSessions)}
       />
 
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-8 py-5">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 md:px-8 md:py-5">
+          <button
+            type="button"
+            aria-expanded={isMenuOpen}
+            onClick={() => setIsMenuOpen(true)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 md:hidden"
+          >
+            Menu
+          </button>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-base md:text-xl font-semibold tracking-tight text-slate-900">
               Open English Teacher
             </h1>
-            <p className="mt-0.5 text-sm text-slate-600">
+            <p className="mt-0.5 hidden text-sm text-slate-600 md:block">
               Cambridge B2 First pronunciation practice
             </p>
           </div>
@@ -418,7 +493,7 @@ export default function App() {
               </span>
             )}
             {activeModel && (
-              <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
+              <span className="hidden rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700 lg:inline">
                 Connected · {activeModel}
               </span>
             )}
@@ -439,13 +514,27 @@ export default function App() {
         {activeSection === "review" ? (
           <ReviewScreen
             sessionId={activeSessionId}
-            onReviewed={refreshSessionList}
+            onReviewed={refreshAfterPractice}
           />
         ) : activeSection === "statistics" ? (
           <StatisticsScreen
+            dueCount={dueCount}
+            busy={isLoading}
+            onReview={() => handleSelectSection("review")}
+            onPractiseWords={(words) => {
+              handleSelectSection("home");
+              void sendText(
+                `Give me a sentence to practise these words: ${words.join(", ")}.`,
+                words,
+              );
+            }}
+          />
+        ) : activeSection === "settings" ? (
+          <SettingsScreen
             onDataDeleted={(payload) => {
               applySessionPayload(payload);
               setLastSession(null);
+              setPracticeVersion((version) => version + 1);
             }}
           />
         ) : (
@@ -463,7 +552,29 @@ export default function App() {
               error={error}
               sessionId={activeSessionId}
               lastSession={lastSession}
+              currentSentence={cardSentence?.text}
+              startActions={
+                <HomeStart
+                  dueCount={dueCount}
+                  disabled={isLoading}
+                  onStart={() => void sendText("Give me a sentence to practise, please.")}
+                  onReview={() => handleSelectSection("review")}
+                  onChat={() => messageBoxRef.current?.focus()}
+                />
+              }
             />
+            {cardSentence && (
+              <PracticeCard
+                sentence={cardSentence}
+                sessionId={activeSessionId}
+                isRecording={isRecording}
+                disabled={isLoading}
+                onToggleRecording={toggleRecording}
+                onCancelRecording={cancelRecording}
+                getLevel={getLevel}
+                onHide={() => setHiddenSentenceId(cardSentence.id)}
+              />
+            )}
             <ChatComposer
               value={input}
               isLoading={isLoading}
@@ -471,6 +582,10 @@ export default function App() {
               onChange={setInput}
               onSubmit={() => void submitMessage()}
               onToggleRecording={toggleRecording}
+              onCancelRecording={cancelRecording}
+              getLevel={getLevel}
+              showMicrophone={!cardSentence}
+              messageBoxRef={messageBoxRef}
               themes={themes}
               topic={selectedTopic}
               difficulty={selectedDifficulty}

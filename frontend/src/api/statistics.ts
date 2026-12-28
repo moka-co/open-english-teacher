@@ -19,6 +19,7 @@ export interface OverallStatsSummary {
   missing_topics: number;
   total_learned_sentences: number;
   total_target_sentences: number;
+  new_sentences_this_week?: number;
 }
 
 export interface TopicProgressItem {

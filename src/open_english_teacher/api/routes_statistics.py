@@ -1,5 +1,7 @@
 """FastAPI routes for statistics and B2 First topic progress."""
 
+from datetime import UTC, datetime, timedelta
+
 from fastapi import APIRouter
 
 from open_english_teacher.api.schemas import (
@@ -51,7 +53,15 @@ def create_statistics_router(
                 )
             )
 
-        last_session = next((s for s in summaries if not s.is_active), None)
+        last_session = next(
+            (
+                s
+                for s in summaries
+                if not s.is_active
+                and (s.new_words_learned or s.words_corrected or s.minutes_active)
+            ),
+            None,
+        )
         current_session = next((s for s in summaries if s.is_active), None)
 
         learned_counts = sentence_store.get_learned_counts()
@@ -89,6 +99,7 @@ def create_statistics_router(
         total_learned_sentences = sum(item.learned_sentences for item in topics)
         total_target_sentences = len(topics) * target_sentences
 
+        week_ago = (datetime.now(UTC) - timedelta(days=7)).replace(microsecond=0)
         totals = OverallStatsSummary(
             total_sessions=len(summaries),
             new_words_learned=sum(s.new_words_learned for s in summaries),
@@ -99,6 +110,9 @@ def create_statistics_router(
             missing_topics=len(missing_topics),
             total_learned_sentences=total_learned_sentences,
             total_target_sentences=total_target_sentences,
+            new_sentences_this_week=sentence_store.count_learned_since(
+                week_ago.isoformat().replace("+00:00", "Z")
+            ),
         )
 
         difficult_words = [
