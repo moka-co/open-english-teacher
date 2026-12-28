@@ -267,3 +267,79 @@ def test_statistics_when_newest_closed_chat_was_empty_shows_last_real_session(
 
     # Assert
     assert payload["last_session"]["session_id"] == real.id
+
+
+def _say_hello(client: TestClient) -> int:
+    session_id = client.get("/api/sessions/current").json()["session"]["id"]
+    client.post(
+        "/api/chat",
+        json={"session_id": session_id, "messages": [{"role": "user", "content": "Hi"}]},
+    )
+    return int(session_id)
+
+
+def test_current_session_when_page_reloaded_keeps_the_same_chat(tmp_path: Path) -> None:
+    # Arrange
+    client = TestClient(_app(tmp_path))
+    chat_id = _say_hello(client)
+
+    # Act
+    client.post("/api/sessions/end")
+    reloaded = client.get("/api/sessions/current").json()
+
+    # Assert
+    assert reloaded["session"]["id"] == chat_id
+    assert reloaded["session"]["ended_at"] is None
+    assert len(reloaded["messages"]) == 2
+
+
+def test_current_session_when_reloaded_after_new_session_stays_on_empty_chat(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    client = TestClient(_app(tmp_path))
+    chat_id = _say_hello(client)
+    client.post("/api/sessions/clear")
+
+    # Act
+    client.post("/api/sessions/end")
+    reloaded = client.get("/api/sessions/current").json()
+
+    # Assert
+    assert reloaded["session"]["id"] != chat_id
+    assert reloaded["messages"] == []
+
+
+def test_current_session_when_open_chat_deleted_does_not_reopen_an_older_one(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    client = TestClient(_app(tmp_path))
+    _say_hello(client)
+    client.post("/api/sessions/clear")
+    newer_id = _say_hello(client)
+
+    # Act
+    client.delete(f"/api/sessions/{newer_id}")
+    client.post("/api/sessions/end")
+    reloaded = client.get("/api/sessions/current").json()
+
+    # Assert
+    assert reloaded["messages"] == []
+
+
+def test_current_session_when_data_is_not_kept_starts_empty_after_reload(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    client = TestClient(_app(tmp_path))
+    chat_id = _say_hello(client)
+    client.patch("/api/user/settings", json={"keep_data": False})
+
+    # Act
+    client.post("/api/sessions/end")
+    reloaded = client.get("/api/sessions/current").json()
+
+    # Assert
+    assert reloaded["session"]["id"] != chat_id
+    assert reloaded["messages"] == []

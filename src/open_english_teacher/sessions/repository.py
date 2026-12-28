@@ -230,6 +230,22 @@ class SessionStore:
                 return SessionRecord(**row)
             return self._create_open_session(conn)
 
+    def resume_session(self) -> SessionRecord:
+        """Return the open session, or reopen the chat that was open when the page closed.
+
+        Closing or reloading the page ends the session, so without this every page load
+        would start a new chat. When the last session was empty, or its transcript was
+        erased because "keep my data" is off, a new one is opened instead.
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, ended_at FROM sessions "
+                "ORDER BY ended_at IS NOT NULL, ended_at DESC, id DESC LIMIT 1"
+            ).fetchone()
+        if row is not None and row["ended_at"] and self._session_file(row["id"]).is_file():
+            return self.activate_session(int(row["id"]))
+        return self.get_or_create_active_session()
+
     def append_message(
         self,
         session_id: int,

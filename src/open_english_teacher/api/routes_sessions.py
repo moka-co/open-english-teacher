@@ -29,7 +29,7 @@ def create_sessions_router(*, session_store: SessionStore, event_logger: EventLo
     @router.get("/api/sessions/current")
     def get_current_session() -> ActiveSessionPayload:
         """Return the active (resumed) session, its messages, and sidebar history."""
-        return build_payload(session_store.get_or_create_active_session())
+        return build_payload(session_store.resume_session())
 
     @router.post("/api/sessions/{session_id}/activate")
     def activate_session(session_id: int) -> ActiveSessionPayload:
