@@ -127,6 +127,67 @@ test("test_practice_card_when_sentence_was_read_shows_wrong_words_on_the_sentenc
   expect(screen.getByRole("button", { name: "Read aloud · 1 word to improve" })).toBeVisible();
 });
 
+test("test_practice_card_when_red_word_clicked_plays_its_british_sound_each_time", async () => {
+  // Arrange
+  const played: string[] = [];
+  vi.stubGlobal(
+    "Audio",
+    class {
+      constructor(src: string) {
+        played.push(src);
+      }
+      play = async () => {};
+      pause = () => {};
+    },
+  );
+  stubApi({
+    "/api/practice/current?session_id=1": currentSentence,
+    "/api/sessions/current": {
+      session: session(1),
+      messages: [proposal, reading(["weather", "cold"], "audio/a.wav")],
+      sessions: [session(1)],
+    },
+  });
+  render(<App />);
+  const open = (word: string) =>
+    fireEvent.click(screen.getByRole("button", { name: `Compare the sounds of ${word}` }));
+  await screen.findByRole("button", { name: "Compare the sounds of weather" });
+
+  // Act 1
+  open("weather");
+
+  // Assert 1
+  const url = (word: string) => `/api/voice/pronounce?text=${word}&session_id=1`;
+  await waitFor(() => expect(played).toEqual([url("weather")]));
+
+  // Act 2
+  open("cold");
+
+  // Assert 2
+  await waitFor(() => expect(played).toEqual([url("weather"), url("cold")]));
+});
+
+test("test_chat_thread_when_a_word_was_heard_differently_still_shortens_the_reading", () => {
+  // Arrange
+  const misheard = reading(["weather"], "audio/a.wav");
+  misheard.words![4].word = "gold";
+
+  // Act
+  render(
+    <ChatThread
+      messages={[proposal, misheard]}
+      isLoading={false}
+      error={null}
+      currentSentence={SENTENCE}
+      attemptOnCard={1}
+    />,
+  );
+
+  // Assert
+  expect(screen.getByRole("button", { name: "Read aloud · 1 word to improve" })).toBeVisible();
+  expect(screen.queryByLabelText("Pronunciation word scores")).toBeNull();
+});
+
 test("test_chat_thread_when_sentence_read_twice_shortens_the_older_try_until_opened", () => {
   // Arrange
   const messages = [

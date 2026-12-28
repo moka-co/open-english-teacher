@@ -13,7 +13,7 @@ export function containsReading(text: string, words: WordScore[]): boolean {
 }
 
 /** Same rule as the server: at least half of the spoken words belong to the sentence. */
-function isAttemptAt(sentence: string, words: WordScore[]): boolean {
+export function isAttemptAt(sentence: string, words: WordScore[]): boolean {
   const expected = new Set(normalize(sentence));
   const known = words.filter((item) => normalize(item.word).every((part) => expected.has(part)));
   return words.length > 0 && known.length * 2 >= words.length;

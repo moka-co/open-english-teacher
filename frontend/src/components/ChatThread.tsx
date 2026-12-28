@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 
 import type { ChatErrorState, ChatMessage, WordScore } from "../api/chat";
 import type { SessionStatsSummary } from "../api/statistics";
-import { containsReading } from "../pronunciation/reading";
+import { containsReading, isAttemptAt } from "../pronunciation/reading";
 import { LastSessionBanner } from "./LastSessionBanner";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { plainText, PronunciationExamples } from "./PronunciationExamples";
@@ -139,10 +139,15 @@ export function ChatThread({
             const words = isUser && message.words?.length ? message.words : null;
             const isOldReading =
               words !== null &&
-              (index === attemptOnCard || index !== lastScored) &&
-              messages
-                .slice(0, index)
-                .some((item) => item.role === "assistant" && containsReading(item.content, words));
+              (index === attemptOnCard ||
+                (index !== lastScored &&
+                  ((!!currentSentence && isAttemptAt(currentSentence, words)) ||
+                    messages
+                      .slice(0, index)
+                      .some(
+                        (item) =>
+                          item.role === "assistant" && containsReading(item.content, words),
+                      ))));
             const strip = words && (
               <ScoredWordsStrip
                 words={words}

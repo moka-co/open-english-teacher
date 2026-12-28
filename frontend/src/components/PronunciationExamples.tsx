@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 import { useExclusivePlayer } from "../audio/playbackCoordinator";
 import { PlayIcon, SpinnerIcon, StopIcon } from "./icons";
 
@@ -8,6 +10,8 @@ interface PronunciationExamplesProps {
   messageText?: string;
   /** Bigger text, for the sentence the student is about to read. */
   large?: boolean;
+  /** Play the first example as soon as it appears. */
+  autoPlay?: boolean;
   /** Words to improve, by position in the sentence. Clicking one calls `onMarkClick`. */
   markedWords?: Map<number, number>;
   openMark?: number | null;
@@ -28,6 +32,7 @@ export function PronunciationExamples({
   sessionId,
   messageText,
   large = false,
+  autoPlay = false,
   markedWords,
   openMark,
   onMarkClick,
@@ -35,6 +40,15 @@ export function PronunciationExamples({
   const { activeKey, loadingKey, failed, toggle } = useExclusivePlayer();
   const sessionParam =
     typeof sessionId === "number" ? `&session_id=${sessionId}` : "";
+
+  const container = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (autoPlay) {
+      // Delayed so that React's double mount in development asks for the audio once.
+      const timer = setTimeout(() => container.current?.querySelector("button")?.click());
+      return () => clearTimeout(timer);
+    }
+  }, [autoPlay]);
 
   function playButtonProps(text: string, key: string) {
     const url = `/api/voice/pronounce?text=${encodeURIComponent(text)}${sessionParam}`;
@@ -47,6 +61,7 @@ export function PronunciationExamples({
 
   return (
     <div
+      ref={container}
       className={`${large ? "mt-1.5" : "mt-2 max-w-xl"} flex flex-wrap items-center gap-2`}
       aria-label="Pronunciation examples"
     >

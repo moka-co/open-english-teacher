@@ -68,6 +68,7 @@ export function PracticeCard({
         {openWord && (
           <div className="max-w-md">
             <WordSounds
+              key={openIndex}
               word={openWord}
               audioPath={attempt?.audio_path}
               audioUrl={attempt?.audio_url}

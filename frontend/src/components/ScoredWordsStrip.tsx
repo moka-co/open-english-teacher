@@ -72,6 +72,7 @@ export function ScoredWordsStrip({ words, audioPath, audioUrl, sessionId }: Scor
 
       {openWord && (
         <WordSounds
+          key={openIndex}
           word={openWord}
           audioPath={audioPath}
           audioUrl={audioUrl}
