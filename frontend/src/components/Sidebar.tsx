@@ -3,7 +3,7 @@ import { useState } from "react";
 import { formatThemeLabel } from "../api/practice";
 import type { SessionSummary } from "../api/sessions";
 import { DeleteConfirmation } from "./DeleteConfirmation";
-import { SettingsIcon } from "./icons";
+import { SettingsIcon, StrokeIcon } from "./icons";
 
 export type SidebarSection = "home" | "review" | "statistics" | "settings";
 
@@ -12,6 +12,8 @@ const NAV_ITEMS: { id: SidebarSection; label: string }[] = [
   { id: "review", label: "Review" },
   { id: "statistics", label: "Statistics" },
 ];
+
+const HISTORY_KEY = "history-panel";
 
 interface SidebarProps {
   activeSection: SidebarSection;
@@ -40,6 +42,9 @@ export function Sidebar({
   onClose,
 }: SidebarProps) {
   const [confirming, setConfirming] = useState<number | null>(null);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(
+    () => localStorage.getItem(HISTORY_KEY) !== "closed",
+  );
 
   return (
     <>
@@ -112,13 +117,24 @@ export function Sidebar({
 
         {sessions.length > 0 && (
           <div className="mt-6 flex min-h-0 flex-1 flex-col border-t border-slate-200 pt-4">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                History
-              </span>
-            </div>
+            <button
+              type="button"
+              aria-expanded={isHistoryOpen}
+              onClick={() => {
+                localStorage.setItem(HISTORY_KEY, isHistoryOpen ? "closed" : "open");
+                setIsHistoryOpen(!isHistoryOpen);
+              }}
+              className="mb-2 flex items-center justify-between rounded px-1 py-0.5 text-xs font-semibold uppercase tracking-wide text-slate-500 hover:text-slate-800"
+            >
+              History
+              <StrokeIcon
+                className={`h-3.5 w-3.5 transition-transform ${isHistoryOpen ? "" : "-rotate-90"}`}
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </StrokeIcon>
+            </button>
 
-            <ul className="flex-1 space-y-1 overflow-y-auto">
+            <ul hidden={!isHistoryOpen} className="flex-1 space-y-1 overflow-y-auto">
               {sessions.map((session) => {
                 const isSelected = session.id === activeSessionId;
                 if (confirming === session.id) {
@@ -172,7 +188,7 @@ export function Sidebar({
                           setConfirming(session.id);
                         }
                       }}
-                      className="rounded px-1.5 py-0.5 text-xs text-slate-400 transition hover:bg-red-50 hover:text-red-700"
+                      className="rounded px-1.5 py-0.5 text-xs text-slate-400 transition hover:bg-red-50 hover:text-red-700 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
                     >
                       ×
                     </button>

@@ -83,7 +83,7 @@ export function VoiceRecordButton({
             <svg aria-hidden="true" viewBox="0 0 16 16" className="h-4 w-4 fill-current">
               <rect x="3" y="3" width="10" height="10" rx="2" />
             </svg>
-            <span>Recording...</span>
+            <span>{prominent ? "Stop and send" : "Recording..."}</span>
           </>
         ) : (
           <>

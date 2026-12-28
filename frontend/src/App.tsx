@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import {
   fetchAuthStatus,
@@ -54,6 +55,7 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { Sidebar, type SidebarSection } from "./components/Sidebar";
 import { StatisticsScreen } from "./components/StatisticsScreen";
 import { SpinnerIcon } from "./components/icons";
+import { findLastAttempt } from "./pronunciation/reading";
 
 function tutorMessage({ reply, examples }: ChatResponse): ChatMessage {
   return {
@@ -72,7 +74,6 @@ export default function App() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<ChatErrorState | null>(null);
-  const [activeModel, setActiveModel] = useState<string | null>(null);
   const [themes, setThemes] = useState<readonly string[]>(DEFAULT_B2_THEMES);
   const [selectedTopic, setSelectedTopic] = useState("");
   const [selectedDifficulty, setSelectedDifficulty] = useState<Difficulty | "">("");
@@ -86,7 +87,8 @@ export default function App() {
 
   const [dueCount, setDueCount] = useState(0);
   const [currentSentence, setCurrentSentence] = useState<CurrentSentence | null>(null);
-  const [hiddenSentenceId, setHiddenSentenceId] = useState<number | null>(null);
+  // The student chose to type while this sentence was waiting to be read.
+  const [typingSentenceId, setTypingSentenceId] = useState<number | null>(null);
   // Raised after each tutor turn or review, to reload what the server tracks.
   const [practiceVersion, setPracticeVersion] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -290,7 +292,6 @@ export default function App() {
         },
       );
       replied = true;
-      setActiveModel(data.model);
       setMessages((prev) => {
         const finalTranscript = data.transcript || quickTranscript;
         const updated = prev.map((msg, idx) =>
@@ -383,7 +384,6 @@ export default function App() {
         practiceSelection,
         focusWords,
       );
-      setActiveModel(data.model);
       setMessages((prev) => [...prev, tutorMessage(data)]);
       refreshAfterPractice();
     } catch (err) {
@@ -441,7 +441,8 @@ export default function App() {
   }
 
   const cardSentence =
-    currentSentence && currentSentence.id !== hiddenSentenceId ? currentSentence : null;
+    currentSentence && currentSentence.id !== typingSentenceId ? currentSentence : null;
+  const attemptOnCard = cardSentence ? findLastAttempt(messages, cardSentence.text) : null;
 
   return (
     <div className="flex h-dvh bg-slate-50 text-slate-900">
@@ -468,7 +469,7 @@ export default function App() {
       />
 
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 md:px-8 md:py-5">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5 md:px-8">
           <button
             type="button"
             aria-expanded={isMenuOpen}
@@ -478,23 +479,15 @@ export default function App() {
             Menu
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-base md:text-xl font-semibold tracking-tight text-slate-900">
+            <h1 className="truncate text-base font-semibold tracking-tight text-slate-900">
               Open English Teacher
             </h1>
-            <p className="mt-0.5 hidden text-sm text-slate-600 md:block">
-              Cambridge B2 First pronunciation practice
-            </p>
           </div>
           <div className="flex items-center gap-3">
             {modelsStatus.loading && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-600">
                 <SpinnerIcon className="h-3 w-3" />
                 Loading speech models…
-              </span>
-            )}
-            {activeModel && (
-              <span className="hidden rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700 lg:inline">
-                Connected · {activeModel}
               </span>
             )}
             {authStatus?.registered && authStatus?.unlocked && (
@@ -553,6 +546,7 @@ export default function App() {
               sessionId={activeSessionId}
               lastSession={lastSession}
               currentSentence={cardSentence?.text}
+              attemptOnCard={attemptOnCard}
               startActions={
                 <HomeStart
                   dueCount={dueCount}
@@ -563,49 +557,56 @@ export default function App() {
                 />
               }
             />
-            {cardSentence && (
+            {cardSentence ? (
               <PracticeCard
+                key={cardSentence.id}
                 sentence={cardSentence}
+                attempt={attemptOnCard === null ? undefined : messages[attemptOnCard]}
                 sessionId={activeSessionId}
                 isRecording={isRecording}
                 disabled={isLoading}
                 onToggleRecording={toggleRecording}
                 onCancelRecording={cancelRecording}
                 getLevel={getLevel}
-                onHide={() => setHiddenSentenceId(cardSentence.id)}
+                onType={() => {
+                  // Rendered at once, so that the message box exists and can take the focus.
+                  flushSync(() => setTypingSentenceId(cardSentence.id));
+                  messageBoxRef.current?.focus();
+                }}
+              />
+            ) : (
+              <ChatComposer
+                value={input}
+                isLoading={isLoading}
+                isRecording={isRecording}
+                onChange={setInput}
+                onSubmit={() => void submitMessage()}
+                onToggleRecording={toggleRecording}
+                onCancelRecording={cancelRecording}
+                getLevel={getLevel}
+                onBackToSentence={currentSentence ? () => setTypingSentenceId(null) : undefined}
+                messageBoxRef={messageBoxRef}
+                themes={themes}
+                topic={selectedTopic}
+                difficulty={selectedDifficulty}
+                onTopicChange={(next) => {
+                  setSelectedTopic(next);
+                  logUserAction(
+                    "practice_topic_selected",
+                    { topic: next || "auto" },
+                    activeSessionId,
+                  );
+                }}
+                onDifficultyChange={(next) => {
+                  setSelectedDifficulty(next);
+                  logUserAction(
+                    "practice_difficulty_selected",
+                    { difficulty: next || "auto" },
+                    activeSessionId,
+                  );
+                }}
               />
             )}
-            <ChatComposer
-              value={input}
-              isLoading={isLoading}
-              isRecording={isRecording}
-              onChange={setInput}
-              onSubmit={() => void submitMessage()}
-              onToggleRecording={toggleRecording}
-              onCancelRecording={cancelRecording}
-              getLevel={getLevel}
-              showMicrophone={!cardSentence}
-              messageBoxRef={messageBoxRef}
-              themes={themes}
-              topic={selectedTopic}
-              difficulty={selectedDifficulty}
-              onTopicChange={(next) => {
-                setSelectedTopic(next);
-                logUserAction(
-                  "practice_topic_selected",
-                  { topic: next || "auto" },
-                  activeSessionId,
-                );
-              }}
-              onDifficultyChange={(next) => {
-                setSelectedDifficulty(next);
-                logUserAction(
-                  "practice_difficulty_selected",
-                  { difficulty: next || "auto" },
-                  activeSessionId,
-                );
-              }}
-            />
           </div>
         )}
       </main>

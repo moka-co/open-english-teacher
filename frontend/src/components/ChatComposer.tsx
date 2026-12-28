@@ -17,8 +17,8 @@ interface ChatComposerProps {
   onToggleRecording: () => void;
   onCancelRecording?: () => void;
   getLevel?: () => number;
-  /** False while the practice card shows its own microphone. */
-  showMicrophone?: boolean;
+  /** Set while a sentence is waiting to be read: returns to the practice card. */
+  onBackToSentence?: () => void;
   messageBoxRef?: RefObject<HTMLTextAreaElement | null>;
   themes?: readonly string[];
   topic?: string;
@@ -38,7 +38,7 @@ export function ChatComposer({
   onToggleRecording,
   onCancelRecording,
   getLevel,
-  showMicrophone = true,
+  onBackToSentence,
   messageBoxRef,
   themes = DEFAULT_B2_THEMES,
   topic = "",
@@ -85,6 +85,16 @@ export function ChatComposer({
             ))}
           </select>
         </label>
+        {onBackToSentence && (
+          <button
+            type="button"
+            onClick={onBackToSentence}
+            disabled={isRecording}
+            className="ml-auto rounded px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-50"
+          >
+            Back to the sentence
+          </button>
+        )}
       </div>
       <form
         onSubmit={(event) => {
@@ -108,15 +118,13 @@ export function ChatComposer({
           placeholder="Message your English tutor..."
           className="min-w-40 flex-1 resize-none rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100"
         />
-        {showMicrophone && (
-          <VoiceRecordButton
-            isRecording={isRecording}
-            disabled={isLoading}
-            onToggle={onToggleRecording}
-            onCancel={onCancelRecording}
-            getLevel={getLevel}
-          />
-        )}
+        <VoiceRecordButton
+          isRecording={isRecording}
+          disabled={isLoading}
+          onToggle={onToggleRecording}
+          onCancel={onCancelRecording}
+          getLevel={getLevel}
+        />
         <button
           type="submit"
           disabled={isLoading || !value.trim()}

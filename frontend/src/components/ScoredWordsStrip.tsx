@@ -2,8 +2,7 @@ import { useState } from "react";
 
 import type { WordScore } from "../api/chat";
 import { getActiveCorrectionBlock } from "../pronunciation/activeBlock";
-import { PronunciationExamples } from "./PronunciationExamples";
-import { ReplayButton } from "./ReplayButton";
+import { WordSounds } from "./WordSounds";
 
 interface ScoredWordsStripProps {
   words: WordScore[];
@@ -72,22 +71,12 @@ export function ScoredWordsStrip({ words, audioPath, audioUrl, sessionId }: Scor
       )}
 
       {openWord && (
-        <div
-          role="group"
-          aria-label={`Sounds in ${openWord.word}`}
-          className="mt-3 grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 border-t border-slate-200 pt-3 text-xs"
-        >
-          <span className="font-medium text-slate-500">British</span>
-          <span className="text-slate-800">{openWord.expected && `/${openWord.expected}/`}</span>
-          <PronunciationExamples examples={[openWord.example ?? openWord.word]} sessionId={sessionId} />
-          <span className="font-medium text-slate-500">You said</span>
-          <span className="text-slate-800">{openWord.heard && `/${openWord.heard}/`}</span>
-          {audioPath || audioUrl ? (
-            <ReplayButton audioPath={audioPath} audioUrl={audioUrl} />
-          ) : (
-            <span />
-          )}
-        </div>
+        <WordSounds
+          word={openWord}
+          audioPath={audioPath}
+          audioUrl={audioUrl}
+          sessionId={sessionId}
+        />
       )}
     </div>
   );

@@ -8,6 +8,10 @@ interface PronunciationExamplesProps {
   messageText?: string;
   /** Bigger text, for the sentence the student is about to read. */
   large?: boolean;
+  /** Words to improve, by position in the sentence. Clicking one calls `onMarkClick`. */
+  markedWords?: Map<number, number>;
+  openMark?: number | null;
+  onMarkClick?: (mark: number) => void;
 }
 
 /** Compare text without Markdown marks or spacing differences. */
@@ -24,6 +28,9 @@ export function PronunciationExamples({
   sessionId,
   messageText,
   large = false,
+  markedWords,
+  openMark,
+  onMarkClick,
 }: PronunciationExamplesProps) {
   const { activeKey, loadingKey, failed, toggle } = useExclusivePlayer();
   const sessionParam =
@@ -105,10 +112,22 @@ export function PronunciationExamples({
               {words.map((word, wordIdx) => {
                 const [, leading, core, trailing] = TOKEN_PUNCTUATION_RE.exec(word)!;
                 const wordKey = `${itemKey}-w-${wordIdx}`;
+                const mark = markedWords?.get(wordIdx);
                 return (
                   <span key={wordKey} className="inline-flex items-baseline">
                     {leading && <span className="text-slate-500">{leading}</span>}
-                    {/[a-zA-Z\u00C0-\u024F]/.test(core) ? (
+                    {mark !== undefined ? (
+                      <button
+                        type="button"
+                        data-word-wrong="true"
+                        aria-label={`Compare the sounds of ${core}`}
+                        aria-expanded={openMark === mark}
+                        onClick={() => onMarkClick?.(mark)}
+                        className="rounded bg-red-100 px-1 font-medium text-red-700 underline decoration-dotted underline-offset-4 transition hover:bg-red-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+                      >
+                        {core}
+                      </button>
+                    ) : /[a-zA-Z\u00C0-\u024F]/.test(core) ? (
                       <button
                         {...playButtonProps(core, wordKey)}
                         aria-label={`Pronounce word: ${core}`}

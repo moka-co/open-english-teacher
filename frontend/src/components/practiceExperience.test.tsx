@@ -69,12 +69,126 @@ test("test_practice_card_when_sentence_active_shows_sentence_try_and_only_microp
   expect(within(card).getByRole("button", { name: "Record audio" })).toBeVisible();
   expect(screen.getAllByRole("button", { name: "Record audio" })).toHaveLength(1);
 
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+  expect(screen.queryByLabelText("Topic")).toBeNull();
+
   // Act
-  fireEvent.click(within(card).getByRole("button", { name: "Hide" }));
+  fireEvent.click(within(card).getByRole("button", { name: "Type instead" }));
 
   // Assert
   expect(screen.queryByRole("region", { name: "Practice sentence" })).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
   expect(screen.getByRole("button", { name: "Record audio" })).toBeVisible();
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "Back to the sentence" }));
+
+  // Assert
+  expect(screen.getByRole("region", { name: "Practice sentence" })).toBeVisible();
+});
+
+const reading = (wrong: string[], audio: string): ChatMessage => ({
+  role: "user",
+  content: "🎤 the weather was rather cold",
+  audio_path: audio,
+  words: ["the", "weather", "was", "rather", "cold"].map((word) => ({
+    word,
+    error: 0,
+    wrong: wrong.includes(word),
+    expected: `exp-${word}`,
+    heard: `hrd-${word}`,
+  })),
+});
+
+const proposal: ChatMessage = { role: "assistant", content: `Read this: "${SENTENCE}"` };
+
+test("test_practice_card_when_sentence_was_read_shows_wrong_words_on_the_sentence", async () => {
+  // Arrange
+  stubApi({
+    "/api/practice/current?session_id=1": currentSentence,
+    "/api/sessions/current": {
+      session: session(1),
+      messages: [proposal, reading(["weather"], "audio/a.wav")],
+      sessions: [session(1)],
+    },
+  });
+  render(<App />);
+  const card = await screen.findByRole("region", { name: "Practice sentence" });
+
+  // Act
+  fireEvent.click(within(card).getByRole("button", { name: "Compare the sounds of weather" }));
+
+  // Assert
+  const details = within(card).getByRole("group", { name: "Sounds in weather" });
+  expect(details).toHaveTextContent("/exp-weather/");
+  expect(details).toHaveTextContent("/hrd-weather/");
+  expect(within(details).getByRole("button", { name: "Replay recording" })).toBeVisible();
+  expect(screen.queryByLabelText("Pronunciation word scores")).toBeNull();
+  expect(screen.getByRole("button", { name: "Read aloud · 1 word to improve" })).toBeVisible();
+});
+
+test("test_chat_thread_when_sentence_read_twice_shortens_the_older_try_until_opened", () => {
+  // Arrange
+  const messages = [
+    proposal,
+    reading(["weather"], "audio/a.wav"),
+    { role: "assistant", content: "Again, please." } as ChatMessage,
+    reading(["cold"], "audio/b.wav"),
+  ];
+  render(<ChatThread messages={messages} isLoading={false} error={null} />);
+  expect(screen.getAllByLabelText("Pronunciation word scores")).toHaveLength(1);
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "Read aloud · 1 word to improve" }));
+
+  // Assert
+  expect(screen.getAllByLabelText("Pronunciation word scores")).toHaveLength(2);
+});
+
+test("test_chat_thread_when_voice_message_is_free_speech_keeps_its_words", () => {
+  // Arrange
+  const messages: ChatMessage[] = [
+    { role: "assistant", content: "How are you today?" },
+    reading(["weather"], "audio/a.wav"),
+    { role: "assistant", content: "I see." },
+    reading([], "audio/b.wav"),
+  ];
+
+  // Act
+  render(<ChatThread messages={messages} isLoading={false} error={null} />);
+
+  // Assert
+  expect(screen.getAllByLabelText("Pronunciation word scores")).toHaveLength(2);
+});
+
+test("test_chat_thread_when_example_is_a_word_just_marked_wrong_does_not_repeat_it", () => {
+  // Arrange
+  const messages: ChatMessage[] = [
+    proposal,
+    reading(["weather"], "audio/a.wav"),
+    { role: "assistant", content: "Good effort.", examples: ["weather", "thought", SENTENCE] },
+  ];
+
+  // Act
+  render(<ChatThread messages={messages} isLoading={false} error={null} />);
+
+  // Assert
+  expect(screen.queryByRole("button", { name: "Pronounce weather" })).toBeNull();
+  expect(screen.queryByRole("button", { name: `Pronounce phrase: ${SENTENCE}` })).toBeNull();
+  expect(screen.getByRole("button", { name: "Pronounce thought" })).toBeVisible();
+});
+
+test("test_top_bar_when_connected_does_not_show_the_model_name", async () => {
+  // Arrange
+  stubApi();
+  render(<App />);
+
+  // Act
+  fireEvent.click(await screen.findByRole("button", { name: "Start practising" }));
+  await screen.findByText("Here you are.");
+
+  // Assert
+  expect(screen.queryByText(/Connected/)).toBeNull();
 });
 
 test("test_home_when_start_practising_clicked_asks_tutor_for_a_sentence", async () => {
@@ -185,6 +299,22 @@ test("test_sidebar_when_chat_has_topic_names_it_by_topic_and_date", () => {
 
   // Assert
   expect(screen.getByRole("button", { name })).toBeVisible();
+});
+
+test("test_sidebar_when_history_collapsed_hides_chats_and_remembers_it", () => {
+  // Arrange
+  localStorage.clear();
+  const { unmount } = renderSidebar();
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "History" }));
+
+  // Assert
+  expect(screen.queryByRole("button", { name: "22 Dec, 10:00" })).toBeNull();
+  unmount();
+  renderSidebar();
+  expect(screen.getByRole("button", { name: "History" })).toHaveAttribute("aria-expanded", "false");
+  localStorage.clear();
 });
 
 test("test_chat_thread_when_message_arrives_follows_unless_reader_scrolled_up", () => {

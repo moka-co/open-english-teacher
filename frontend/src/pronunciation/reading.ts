@@ -1,0 +1,58 @@
+import type { ChatMessage, WordScore } from "../api/chat";
+
+const normalize = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .replace(/’/g, "'")
+    .match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) ?? [];
+
+/** Whether `text` contains exactly the words that were read, in the same order. */
+export function containsReading(text: string, words: WordScore[]): boolean {
+  const spoken = normalize(words.map((item) => item.word).join(" "));
+  return spoken.length > 2 && ` ${normalize(text).join(" ")} `.includes(` ${spoken.join(" ")} `);
+}
+
+/** Same rule as the server: at least half of the spoken words belong to the sentence. */
+function isAttemptAt(sentence: string, words: WordScore[]): boolean {
+  const expected = new Set(normalize(sentence));
+  const known = words.filter((item) => normalize(item.word).every((part) => expected.has(part)));
+  return words.length > 0 && known.length * 2 >= words.length;
+}
+
+/** Position of the last recording, when it is a scored reading of `sentence`. */
+export function findLastAttempt(messages: ChatMessage[], sentence: string): number | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const { audio_path, audio_url, words } = messages[index];
+    if (audio_path || audio_url) {
+      return words && isAttemptAt(sentence, words) ? index : null;
+    }
+  }
+  return null;
+}
+
+/**
+ * For each word written in the sentence, the position of the wrong word it stands for.
+ * Words the student skipped or added are passed over.
+ */
+export function locateWrongWords(
+  sentence: string,
+  words: WordScore[],
+  wrongIndices: number[],
+): Map<number, number> {
+  const located = new Map<number, number>();
+  let next = 0;
+  sentence.trim().split(/\s+/).forEach((token, tokenIndex) => {
+    for (const part of normalize(token)) {
+      const found = words.findIndex(
+        (item, index) => index >= next && normalize(item.word).join(" ") === part,
+      );
+      if (found >= 0) {
+        next = found + 1;
+        if (wrongIndices.includes(found)) {
+          located.set(tokenIndex, found);
+        }
+      }
+    }
+  });
+  return located;
+}

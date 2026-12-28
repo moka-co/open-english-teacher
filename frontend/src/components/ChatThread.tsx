@@ -1,7 +1,8 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import type { ChatErrorState, ChatMessage } from "../api/chat";
+import type { ChatErrorState, ChatMessage, WordScore } from "../api/chat";
 import type { SessionStatsSummary } from "../api/statistics";
+import { containsReading } from "../pronunciation/reading";
 import { LastSessionBanner } from "./LastSessionBanner";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { plainText, PronunciationExamples } from "./PronunciationExamples";
@@ -17,8 +18,43 @@ interface ChatThreadProps {
   lastSession?: SessionStatsSummary | null;
   /** Sentence shown on the practice card, so the examples do not repeat it. */
   currentSentence?: string;
+  /** Position of the recording whose result is on the practice card. */
+  attemptOnCard?: number | null;
   /** Buttons shown while the chat is empty. */
   startActions?: ReactNode;
+}
+
+/** A reading whose result is on the practice card or outdated, kept to one line. */
+function ReadingSummary({ words, children }: { words: WordScore[]; children: ReactNode }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const count = words.filter((item) => item.wrong).length;
+  return (
+    <div className="flex flex-col items-end gap-1.5">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen(!isOpen)}
+        className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 transition hover:border-blue-300 hover:text-blue-700"
+      >
+        Read aloud ·{" "}
+        {count === 0 ? "all words clear" : `${count} ${count === 1 ? "word" : "words"} to improve`}
+      </button>
+      {isOpen && children}
+    </div>
+  );
+}
+
+/** Whether the student's last message already shows this word, phrase or sentence. */
+function isAlreadyShown(example: string, previous: ChatMessage | undefined): boolean {
+  const words = previous?.words;
+  if (!words?.length) {
+    return false;
+  }
+  const text = plainText(example);
+  return (
+    words.some((item) => item.wrong && [item.word, item.example].includes(text)) ||
+    (containsReading(example, words) && text.split(" ").length === words.length)
+  );
 }
 
 // Close enough to the bottom to count as "reading the latest message".
@@ -32,6 +68,7 @@ export function ChatThread({
   sessionId,
   lastSession,
   currentSentence,
+  attemptOnCard = null,
   startActions,
 }: ChatThreadProps) {
   const logRef = useRef<HTMLDivElement>(null);
@@ -66,6 +103,11 @@ export function ChatThread({
     return () => observer.disconnect();
   }, []);
 
+  const lastScored = messages.reduce(
+    (last, message, index) => (message.words?.length ? index : last),
+    -1,
+  );
+
   return (
     <div
       ref={logRef}
@@ -90,7 +132,24 @@ export function ChatThread({
           messages.map((message, index) => {
             const isUser = message.role === "user";
             const examples = message.examples?.filter(
-              (item) => !currentSentence || plainText(item) !== plainText(currentSentence),
+              (item) =>
+                (!currentSentence || plainText(item) !== plainText(currentSentence)) &&
+                !isAlreadyShown(item, messages[index - 1]),
+            );
+            const words = isUser && message.words?.length ? message.words : null;
+            const isOldReading =
+              words !== null &&
+              (index === attemptOnCard || index !== lastScored) &&
+              messages
+                .slice(0, index)
+                .some((item) => item.role === "assistant" && containsReading(item.content, words));
+            const strip = words && (
+              <ScoredWordsStrip
+                words={words}
+                audioPath={message.audio_path}
+                audioUrl={message.audio_url}
+                sessionId={sessionId}
+              />
             );
             return (
               <div
@@ -107,13 +166,10 @@ export function ChatThread({
                       audioUrl={message.audio_url}
                     />
                   )}
-                  {isUser && message.words?.length ? (
-                    <ScoredWordsStrip
-                      words={message.words}
-                      audioPath={message.audio_path}
-                      audioUrl={message.audio_url}
-                      sessionId={sessionId}
-                    />
+                  {words && isOldReading ? (
+                    <ReadingSummary words={words}>{strip}</ReadingSummary>
+                  ) : strip ? (
+                    strip
                   ) : (
                     <div
                       className={`max-w-xl rounded-2xl px-4 py-3 text-sm leading-relaxed ${
