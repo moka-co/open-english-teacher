@@ -104,3 +104,18 @@ def test_load_prompt_when_tutor_system_loaded_includes_examples_instruction() ->
     assert "Spoken Pronunciation Examples" in rendered
     assert "Examples:" in rendered
     assert "5" in rendered
+
+
+def test_load_prompt_when_tutor_system_loaded_hides_try_counts_and_asks_first() -> None:
+    # Arrange
+    level = "B2 First"
+
+    # Act
+    rendered = load_prompt("tutor_system", level=level)
+    lowered = rendered.lower()
+
+    # Assert
+    assert "never announce attempt numbers" in lowered
+    assert "how many tries remain" in lowered
+    assert "saved for review" in lowered
+    assert "wait for their reply before calling `generate_exercise_phrase`" in lowered

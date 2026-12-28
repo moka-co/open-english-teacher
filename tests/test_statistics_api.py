@@ -39,8 +39,8 @@ def test_statistics_endpoint_when_fresh_database_returns_zero_totals_and_fourtee
     first_topic = payload["topics"][0]
     assert first_topic["target_sentences"] == 60
     assert first_topic["easy_target"] == 10
-    assert first_topic["medium_target"] == 20
-    assert first_topic["hard_target"] == 30
+    assert first_topic["medium_target"] == 30
+    assert first_topic["hard_target"] == 20
     assert first_topic["completed"] is False
 
 

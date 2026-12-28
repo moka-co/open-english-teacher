@@ -116,7 +116,7 @@ def test_practice_options_endpoint_when_called_returns_fourteen_b2_themes_and_di
     tmp_path: Path,
 ) -> None:
     # Arrange
-    app = create_app(settings=Settings(data_dir=tmp_path))
+    app = create_app(data_dir=tmp_path, settings=Settings())
     client = TestClient(app)
 
     # Act

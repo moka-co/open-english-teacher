@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -37,10 +38,11 @@ class FakeChatModel(BaseChatModel):
 
 def test_status_endpoint_when_api_key_configured_returns_ready(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     # Arrange
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-key")
-    client = TestClient(create_app())
+    client = TestClient(create_app(data_dir=tmp_path))
 
     # Act
     response = client.get("/api/status")
@@ -50,10 +52,10 @@ def test_status_endpoint_when_api_key_configured_returns_ready(
     assert response.json() == {"configured": True, "model": "google/gemini-3.8-flash"}
 
 
-def test_chat_endpoint_when_valid_messages_sent_returns_tutor_reply() -> None:
+def test_chat_endpoint_when_valid_messages_sent_returns_tutor_reply(tmp_path: Path) -> None:
     # Arrange
     graph = build_tutor_graph(model=FakeChatModel())
-    client = TestClient(create_app(tutor_graph=graph))
+    client = TestClient(create_app(tutor_graph=graph, data_dir=tmp_path))
 
     # Act
     response = client.post(
@@ -69,12 +71,12 @@ def test_chat_endpoint_when_valid_messages_sent_returns_tutor_reply() -> None:
     }
 
 
-def test_chat_endpoint_when_model_returns_content_blocks_extracts_text() -> None:
+def test_chat_endpoint_when_model_returns_content_blocks_extracts_text(tmp_path: Path) -> None:
     # Arrange
     graph = build_tutor_graph(
         model=FakeChatModel(response_content=[{"type": "text", "text": "Good job!"}])
     )
-    client = TestClient(create_app(tutor_graph=graph))
+    client = TestClient(create_app(tutor_graph=graph, data_dir=tmp_path))
 
     # Act
     response = client.post(
@@ -87,10 +89,10 @@ def test_chat_endpoint_when_model_returns_content_blocks_extracts_text() -> None
     assert response.json()["reply"] == "Good job!"
 
 
-def test_chat_endpoint_when_messages_empty_returns_unprocessable_entity() -> None:
+def test_chat_endpoint_when_messages_empty_returns_unprocessable_entity(tmp_path: Path) -> None:
     # Arrange
     graph = build_tutor_graph(model=FakeChatModel())
-    client = TestClient(create_app(tutor_graph=graph))
+    client = TestClient(create_app(tutor_graph=graph, data_dir=tmp_path))
 
     # Act
     response = client.post("/api/chat", json={"messages": []})
@@ -101,11 +103,12 @@ def test_chat_endpoint_when_messages_empty_returns_unprocessable_entity() -> Non
 
 def test_chat_endpoint_when_api_key_missing_returns_service_unavailable_with_tip(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     # Arrange
     monkeypatch.setattr("open_english_teacher.llm.load_dotenv", lambda *args, **kwargs: False)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    client = TestClient(create_app())
+    client = TestClient(create_app(data_dir=tmp_path))
 
     # Act
     response = client.post(
@@ -120,12 +123,12 @@ def test_chat_endpoint_when_api_key_missing_returns_service_unavailable_with_tip
     assert ".env" in detail["tip"]
 
 
-def test_chat_endpoint_when_upstream_fails_returns_bad_gateway_with_tip() -> None:
+def test_chat_endpoint_when_upstream_fails_returns_bad_gateway_with_tip(tmp_path: Path) -> None:
     # Arrange
     request = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
     upstream_error = openai.APIConnectionError(request=request)
     graph = build_tutor_graph(model=FakeChatModel(error_to_raise=upstream_error))
-    client = TestClient(create_app(tutor_graph=graph))
+    client = TestClient(create_app(tutor_graph=graph, data_dir=tmp_path))
 
     # Act
     response = client.post(
@@ -140,14 +143,14 @@ def test_chat_endpoint_when_upstream_fails_returns_bad_gateway_with_tip() -> Non
     assert detail["tip"]
 
 
-def test_session_start_endpoint_when_called_returns_tutor_opening_prompt() -> None:
+def test_session_start_endpoint_when_called_returns_tutor_opening_prompt(tmp_path: Path) -> None:
     # Arrange
     opening_reply = (
         "Hello! Let's practise British English for B2 First. "
         "Would you like to try a phrase to say out loud?"
     )
     graph = build_tutor_graph(model=FakeChatModel(response_content=opening_reply))
-    client = TestClient(create_app(tutor_graph=graph))
+    client = TestClient(create_app(tutor_graph=graph, data_dir=tmp_path))
 
     # Act
     response = client.post("/api/session/start")

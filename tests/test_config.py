@@ -80,10 +80,10 @@ def test_settings_when_default_created_exposes_threshold_and_difficulty_split() 
     assert settings == DEFAULT_SETTINGS
     assert settings.wrong_word_threshold == 0.25
     assert settings.difficulty_split.easy == 10
-    assert settings.difficulty_split.medium == 20
-    assert settings.difficulty_split.hard == 30
+    assert settings.difficulty_split.medium == 30
+    assert settings.difficulty_split.hard == 20
     assert settings.difficulty_split.total == 60
-    assert settings.difficulty_split.as_dict() == {"easy": 10, "medium": 20, "hard": 30}
+    assert settings.difficulty_split.as_dict() == {"easy": 10, "medium": 30, "hard": 20}
     assert settings.sentences_per_topic == 60
     assert settings.load_themes() == load_themes()
 

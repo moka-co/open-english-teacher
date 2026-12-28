@@ -169,3 +169,33 @@ def test_llm_sentence_generator_when_model_returns_content_blocks_extracts_plain
 
     # Assert
     assert sentence == "We caught an early train to Brighton."
+
+
+def test_llm_sentence_generator_when_hard_difficulty_requested_includes_word_cap_guidance() -> None:
+    # Arrange
+    recorded_prompts: list[str] = []
+
+    class _RecordingChatModel(FakeListChatModel):
+        responses: list[str] = []
+
+        def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+            from langchain_core.outputs import ChatGeneration, ChatResult
+
+            recorded_prompts.append(str(messages[0].content))
+            msg = AIMessage(content="Although the weather was cold, we walked along the coast.")
+            return ChatResult(generations=[ChatGeneration(message=msg)])
+
+    generator = LLMSentenceGenerator(model=_RecordingChatModel())
+
+    # Act
+    generator.generate(
+        topic="health and fitness",
+        difficulty="hard",
+        recent_sentences=[],
+    )
+
+    # Assert
+    assert len(recorded_prompts) == 1
+    assert "1 to 2 natural sentences" in recorded_prompts[0]
+    assert "20 to 25 words" in recorded_prompts[0]
+    assert "2 to 3" not in recorded_prompts[0]

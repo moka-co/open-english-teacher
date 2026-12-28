@@ -38,7 +38,10 @@ from open_english_teacher.sessions import SessionStore
 DIFFICULTY_GUIDANCE: dict[Difficulty, str] = {
     "easy": "one short sentence of about 6 to 10 words",
     "medium": "one natural sentence of about 12 to 18 words",
-    "hard": "2 to 3 natural sentences including words with challenging British English sounds",
+    "hard": (
+        "1 to 2 natural sentences (about 20 to 25 words in total) "
+        "including words with challenging British English sounds"
+    ),
 }
 
 
@@ -363,9 +366,9 @@ class PracticeService:
                 remaining_tries=0,
             )
             note = (
-                f'Practice status: The student passed "{sentence.text}" on attempt '
-                f"{attempt_number} of {MAX_SENTENCE_TRIES} with no pronunciation errors. "
-                "Congratulate briefly with one tip and move on to the next sentence."
+                f'Practice status: The student pronounced "{sentence.text}" clearly with no '
+                "pronunciation errors. Congratulate warmly with one brief tip, do not mention "
+                "attempt numbers, and ask naturally if they are ready for another phrase."
             )
             return outcome, note
 
@@ -385,10 +388,13 @@ class PracticeService:
                 remaining_tries=0,
             )
             note = (
-                f"Practice status: Attempt {attempt_number} of {MAX_SENTENCE_TRIES} reached the "
-                "3-try limit and the sentence is saved for review in 24 hours. Briefly explain "
-                "ONLY the MISPRONOUNCED words in the active block (at most 3 words), do NOT ask "
-                "the student to repeat this sentence again, and move on to a new sentence."
+                "Practice status: Wrap up practice on this sentence for now. Briefly explain "
+                "ONLY the MISPRONOUNCED words in the active block above (at most 3 words), then "
+                "say naturally in the student's language that you have practised these words "
+                "enough for now and ask if they would like to switch things up and try a fresh "
+                "phrase. Do NOT ask them to repeat this sentence again, do NOT mention attempt "
+                "counts, limits, or saving for review, and do NOT call generate_exercise_phrase "
+                "until the student replies."
             )
             return outcome, note
 
@@ -400,19 +406,18 @@ class PracticeService:
             status="retry",
             remaining_tries=remaining,
         )
-        tries_word = "try" if remaining == 1 else "tries"
         if wrong_words:
             note = (
-                f"Practice status: Attempt {attempt_number} of {MAX_SENTENCE_TRIES} on "
-                f'"{sentence.text}" ({remaining} {tries_word} remaining): correct ONLY the '
-                "MISPRONOUNCED words in the active block above (at most 3 words) and ask the "
-                "student to try again."
+                f'Practice status: Retry on "{sentence.text}". Correct ONLY the MISPRONOUNCED '
+                "words in the active block above (at most 3 words) and naturally invite the "
+                "student to read the sentence aloud again. Do NOT mention attempt numbers or "
+                "how many tries remain."
             )
         else:
             note = (
-                f"Practice status: Attempt {attempt_number} of {MAX_SENTENCE_TRIES} "
-                f"({remaining} {tries_word} remaining): the spoken part had no pronunciation "
-                f'errors, but ask the student to read "{sentence.text}" aloud completely.'
+                "Practice status: Incomplete reading — the spoken part had no pronunciation "
+                f'errors, so encourage the student naturally to read all of "{sentence.text}" '
+                "aloud. Do NOT mention attempt numbers or how many tries remain."
             )
         return outcome, note
 

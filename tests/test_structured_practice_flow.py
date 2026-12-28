@@ -205,12 +205,19 @@ def test_voice_chat_when_three_tries_fail_caps_feedback_at_three_words_and_moves
 
     p1, p2, p3 = fake_model.recorded_prompts
     assert p1.count(": MISPRONOUNCED") <= 3
-    assert "Attempt 1 of 3" in p1
-    assert "2 tries remaining" in p1
-    assert "Attempt 2 of 3" in p2
-    assert "1 try remaining" in p2
-    assert "Attempt 3 of 3" in p3
-    assert "do NOT ask" in p3 or "review" in p3.lower()
+    for prompt_text in (p1, p2, p3):
+        lowered = prompt_text.lower()
+        assert "tries remaining" not in lowered
+        assert "try remaining" not in lowered
+        assert "attempt 1 of 3" not in lowered
+        assert "attempt 2 of 3" not in lowered
+        assert "attempt 3 of 3" not in lowered
+        assert "saved for review" not in lowered
+    assert "do not mention attempt numbers" in p1.lower()
+    assert "do not mention attempt numbers" in p2.lower()
+    assert "wrap up practice" in p3.lower()
+    assert "do not ask them to repeat" in p3.lower()
+    assert "do not call generate_exercise_phrase" in p3.lower()
 
     updated = sentence_store.get_sentence(sentence.id)
     assert updated is not None

@@ -55,8 +55,8 @@ class DifficultySplit(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     easy: int = Field(default=10, ge=0)
-    medium: int = Field(default=20, ge=0)
-    hard: int = Field(default=30, ge=0)
+    medium: int = Field(default=30, ge=0)
+    hard: int = Field(default=20, ge=0)
 
     @model_validator(mode="after")
     def _validate_non_empty_total(self) -> DifficultySplit:
