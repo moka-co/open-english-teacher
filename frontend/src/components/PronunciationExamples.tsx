@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { useExclusivePlayer } from "../audio/playbackCoordinator";
+import { splitCompound } from "../pronunciation/reading";
 import { PlayIcon, SpinnerIcon, StopIcon } from "./icons";
 
 interface PronunciationExamplesProps {
@@ -12,8 +13,8 @@ interface PronunciationExamplesProps {
   large?: boolean;
   /** Play the first example as soon as it appears. */
   autoPlay?: boolean;
-  /** Words to improve, by position in the sentence. Clicking one calls `onMarkClick`. */
-  markedWords?: Map<number, number>;
+  /** Words to improve, placed by `locateWrongWords`. Clicking one calls `onMarkClick`. */
+  markedWords?: Map<string, number>;
   openMark?: number | null;
   onMarkClick?: (mark: number) => void;
 }
@@ -57,6 +58,46 @@ export function PronunciationExamples({
       onClick: () => toggle(url, key),
       "aria-pressed": activeKey === key,
     };
+  }
+
+  function renderWord(text: string, key: string, mark?: number) {
+    if (mark !== undefined) {
+      return (
+        <button
+          key={key}
+          type="button"
+          data-word-wrong="true"
+          aria-label={`Compare the sounds of ${text}`}
+          aria-expanded={openMark === mark}
+          onClick={() => onMarkClick?.(mark)}
+          className="rounded bg-red-100 px-1 font-medium text-red-700 underline decoration-dotted underline-offset-4 transition hover:bg-red-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+        >
+          {text}
+        </button>
+      );
+    }
+    if (!/[a-zA-Z\u00C0-\u024F]/.test(text)) {
+      return (
+        <span key={key} className="text-slate-600">
+          {text}
+        </span>
+      );
+    }
+    return (
+      <button
+        key={key}
+        {...playButtonProps(text, key)}
+        aria-label={`Pronounce word: ${text}`}
+        className={`inline-flex items-center rounded px-0.5 font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 ${
+          activeKey === key
+            ? "bg-blue-100 text-blue-700"
+            : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+        }`}
+      >
+        {loadingKey === key && <SpinnerIcon className="mr-1 h-3 w-3 shrink-0" />}
+        {text}
+      </button>
+    );
   }
 
   return (
@@ -127,39 +168,20 @@ export function PronunciationExamples({
               {words.map((word, wordIdx) => {
                 const [, leading, core, trailing] = TOKEN_PUNCTUATION_RE.exec(word)!;
                 const wordKey = `${itemKey}-w-${wordIdx}`;
-                const mark = markedWords?.get(wordIdx);
+                const parts = splitCompound(core);
+                const hasMark = parts.some((part) => markedWords?.has(`${wordIdx}-${part.partIndex}`));
                 return (
                   <span key={wordKey} className="inline-flex items-baseline">
                     {leading && <span className="text-slate-500">{leading}</span>}
-                    {mark !== undefined ? (
-                      <button
-                        type="button"
-                        data-word-wrong="true"
-                        aria-label={`Compare the sounds of ${core}`}
-                        aria-expanded={openMark === mark}
-                        onClick={() => onMarkClick?.(mark)}
-                        className="rounded bg-red-100 px-1 font-medium text-red-700 underline decoration-dotted underline-offset-4 transition hover:bg-red-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
-                      >
-                        {core}
-                      </button>
-                    ) : /[a-zA-Z\u00C0-\u024F]/.test(core) ? (
-                      <button
-                        {...playButtonProps(core, wordKey)}
-                        aria-label={`Pronounce word: ${core}`}
-                        className={`inline-flex items-center rounded px-0.5 font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 ${
-                          activeKey === wordKey
-                            ? "bg-blue-100 text-blue-700"
-                            : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
-                        }`}
-                      >
-                        {loadingKey === wordKey && (
-                          <SpinnerIcon className="mr-1 h-3 w-3 shrink-0" />
-                        )}
-                        {core}
-                      </button>
-                    ) : (
-                      <span className="text-slate-600">{core}</span>
-                    )}
+                    {hasMark
+                      ? parts.map(({ text, partIndex }, index) =>
+                          renderWord(
+                            text,
+                            `${wordKey}-${index}`,
+                            markedWords?.get(`${wordIdx}-${partIndex}`),
+                          ),
+                        )
+                      : renderWord(core, wordKey)}
                     {trailing && <span className="text-slate-500">{trailing}</span>}
                   </span>
                 );

@@ -30,29 +30,39 @@ export function findLastAttempt(messages: ChatMessage[], sentence: string): numb
   return null;
 }
 
+/** Splits "front-row" into its spoken words and what stands between them. */
+export function splitCompound(token: string): { text: string; partIndex: number | null }[] {
+  let count = 0;
+  return token
+    .split(/([-–—/]+)/)
+    .filter(Boolean)
+    .map((text) => ({ text, partIndex: normalize(text).length > 0 ? count++ : null }));
+}
+
 /**
- * For each word written in the sentence, the position of the wrong word it stands for.
+ * For each spoken word written in the sentence ("token-part", so that both words of
+ * "front-row" have their own place), the position of the wrong word it stands for.
  * Words the student skipped or added are passed over.
  */
 export function locateWrongWords(
   sentence: string,
   words: WordScore[],
   wrongIndices: number[],
-): Map<number, number> {
-  const located = new Map<number, number>();
+): Map<string, number> {
+  const located = new Map<string, number>();
   let next = 0;
   sentence.trim().split(/\s+/).forEach((token, tokenIndex) => {
-    for (const part of normalize(token)) {
+    normalize(token).forEach((part, partIndex) => {
       const found = words.findIndex(
         (item, index) => index >= next && normalize(item.word).join(" ") === part,
       );
       if (found >= 0) {
         next = found + 1;
         if (wrongIndices.includes(found)) {
-          located.set(tokenIndex, found);
+          located.set(`${tokenIndex}-${partIndex}`, found);
         }
       }
-    }
+    });
   });
   return located;
 }

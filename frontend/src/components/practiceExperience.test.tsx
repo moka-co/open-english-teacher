@@ -127,6 +127,51 @@ test("test_practice_card_when_sentence_was_read_shows_wrong_words_on_the_sentenc
   expect(screen.getByRole("button", { name: "Read aloud · 1 word to improve" })).toBeVisible();
 });
 
+test.each([
+  { wrong: ["front", "row"], right: [] },
+  { wrong: ["row"], right: ["front"] },
+])(
+  "test_practice_card_when_hyphenated_word_is_wrong_offers_each_part ($wrong)",
+  async ({ wrong, right }) => {
+    // Arrange
+    const text = "We booked “front-row” tickets.";
+    const attempt = reading([], "audio/a.wav");
+    attempt.words = ["we", "booked", "front", "row", "tickets"].map((word) => ({
+      word,
+      error: 0,
+      wrong: wrong.includes(word),
+      expected: `exp-${word}`,
+      heard: `hrd-${word}`,
+    }));
+    stubApi({
+      "/api/practice/current?session_id=1": {
+        sentence: { ...currentSentence.sentence, text },
+      },
+      "/api/sessions/current": {
+        session: session(1),
+        messages: [attempt],
+        sessions: [session(1)],
+      },
+    });
+    render(<App />);
+    const card = await screen.findByRole("region", { name: "Practice sentence" });
+
+    for (const word of wrong) {
+      // Act
+      fireEvent.click(within(card).getByRole("button", { name: `Compare the sounds of ${word}` }));
+
+      // Assert
+      expect(within(card).getByRole("group", { name: `Sounds in ${word}` })).toHaveTextContent(
+        `/exp-${word}/`,
+      );
+    }
+    for (const word of right) {
+      expect(within(card).getByRole("button", { name: `Pronounce word: ${word}` })).toBeVisible();
+    }
+    expect(card).toHaveTextContent("“front-row”");
+  },
+);
+
 test("test_practice_card_when_red_word_clicked_plays_its_british_sound_each_time", async () => {
   // Arrange
   const played: string[] = [];
