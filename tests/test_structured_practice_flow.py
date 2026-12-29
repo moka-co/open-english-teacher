@@ -78,8 +78,12 @@ class _FakeSentenceGenerator:
 class _SequencePronunciationChecker:
     def __init__(self, reports: list[PronunciationReport]) -> None:
         self._reports = list(reports)
+        self.sentences: list[str | None] = []
 
-    def check(self, wav_bytes: bytes, *, tutor_message: str | None = None) -> PronunciationReport:
+    def check(
+        self, wav_bytes: bytes, *, tutor_message: str | None = None, sentence: str | None = None
+    ) -> PronunciationReport:
+        self.sentences.append(sentence)
         return self._reports.pop(0)
 
 
@@ -176,10 +180,11 @@ def test_voice_chat_when_three_tries_fail_caps_feedback_at_three_words_and_moves
             AIMessage(content="Saved for review."),
         ]
     )
+    checker = _SequencePronunciationChecker(reports)
     app = create_app(
         data_dir=tmp_path,
         tutor_model=fake_model,
-        pronunciation_checker=_SequencePronunciationChecker(reports),
+        pronunciation_checker=checker,
     )
     client = TestClient(app)
     audio_b64 = base64.b64encode(_make_wav_bytes()).decode("ascii")
@@ -203,6 +208,7 @@ def test_voice_chat_when_three_tries_fail_caps_feedback_at_three_words_and_moves
     assert r2.status_code == 200
     assert r3.status_code == 200
 
+    assert checker.sentences == [sentence.text] * 3
     p1, p2, p3 = fake_model.recorded_prompts
     assert p1.count(": MISPRONOUNCED") <= 3
     for prompt_text in (p1, p2, p3):

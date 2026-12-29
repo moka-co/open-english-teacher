@@ -100,7 +100,12 @@ def _make_wav_bytes() -> bytes:
 class _FakePronunciationChecker:
     """Fake PronunciationChecker returning a fixed report with one wrong word."""
 
-    def check(self, wav_bytes: bytes, tutor_message: str | None = None) -> PronunciationReport:
+    def check(
+        self,
+        wav_bytes: bytes,
+        tutor_message: str | None = None,
+        sentence: str | None = None,
+    ) -> PronunciationReport:
         return PronunciationReport(
             status="checked",
             transcript="Ship is big",

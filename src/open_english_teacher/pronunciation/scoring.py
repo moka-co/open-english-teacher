@@ -14,6 +14,9 @@ WEAK_WORDS = frozenset("a an and are as at can for of than the them to was".spli
 # Before a vowel sound these two change: "the app" /ðiː/, "to add" /tʊ/.
 WEAK_VOWEL_BEFORE_VOWEL = {"the": "iː", "to": "ʊ"}
 
+# Normal British forms that the dictionary does not list.
+EXTRA_VARIANTS = {"our": ["ɑː", "ɑː ə"], "ours": ["ɑː z", "ɑː ə z"]}
+
 # A phoneme that matches anything, standing in for a word the dictionary does not have.
 _ANY = None
 
@@ -24,6 +27,7 @@ def _variants(words: list[str], dictionary: BritfoneDictionary) -> list[list[lis
     result: list[list[list[str | None]]] = []
     for index, word in enumerate(words):
         variants: list[list[str | None]] = [list(variant) for variant in looked_up[index]]
+        variants += [extra.split() for extra in EXTRA_VARIANTS.get(word, ())]
         following = looked_up[index + 1] if index + 1 < len(words) else []
         # Linking r: "car is" is said with an r that "car" alone does not have.
         if word.endswith(("r", "re")) and any(entry[0][0] in VOWELS for entry in following):
@@ -85,6 +89,11 @@ def _align_segments(variants: list[list[list[str | None]]], heard: list[str]) ->
     return segments
 
 
+def _without_soft_y(variant: list[str | None]) -> list[str | None]:
+    """The phonetic model often misses the y sound of "new", even in a British voice."""
+    return ["n", *variant[2:]] if variant[:3] == ["n", "j", "uː"] else variant
+
+
 def _natural_variants(
     word: str, variants: list[list[str | None]], following: list[list[str | None]]
 ) -> list[list[str | None]]:
@@ -140,7 +149,7 @@ def score_sentence(
             return min(_align([[variant]], part)[0] / len(variant), 1.0)
 
         # Every form is accepted, but the advice is the one that fits this sentence.
-        error = min(map(error_of, word_variants))
+        error = min(error_of(form) for v in word_variants for form in (v, _without_soft_y(v)))
         is_weak = word in WEAK_WORDS and index + 1 < len(words)
         advised = (
             _natural_variants(word, word_variants, variants[index + 1])

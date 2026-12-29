@@ -260,7 +260,9 @@ class _FakePronunciationChecker:
     def __init__(self, wrong_words: set[str] | None = None) -> None:
         self.wrong_words = wrong_words or set()
 
-    def check(self, audio_bytes: bytes, *, tutor_message: str | None = None) -> PronunciationReport:
+    def check(
+        self, audio_bytes: bytes, *, tutor_message: str | None = None, sentence: str | None = None
+    ) -> PronunciationReport:
         return _make_report(tutor_message or "Ship is big", wrong_words=self.wrong_words)
 
 

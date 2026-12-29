@@ -172,7 +172,11 @@ def create_voice_router(
                 )
                 if tutor_message is None and active_sentence is not None:
                     tutor_message = active_sentence.text
-                report = pronunciation_checker.check(trimmed_wav, tutor_message=tutor_message)
+                report = pronunciation_checker.check(
+                    trimmed_wav,
+                    tutor_message=tutor_message,
+                    sentence=active_sentence.text if active_sentence is not None else None,
+                )
             practice_note: str | None = None
             if report.status == "checked":
                 active_word_store.record_scores(report.words, session_id=session_id)

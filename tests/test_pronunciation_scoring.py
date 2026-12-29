@@ -204,3 +204,28 @@ def test_use_spoken_examples_when_small_word_was_wrong_plays_it_with_the_next_wo
     # Assert
     assert examples == ["a big", "big", "ship"]
     assert use_spoken_examples(None, words) is None
+
+
+def test_score_sentence_when_normal_variant_missing_from_dictionary_accepts_it(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    heard = "ɑː n uː ʃ ɪ p"
+
+    # Act
+    scores = _score(tmp_path, "our new ship", heard)
+
+    # Assert
+    assert [score.wrong for score in scores] == [False, False, False]
+
+
+def test_score_sentence_when_new_is_wrong_advises_the_british_form(tmp_path: Path) -> None:
+    # Arrange
+    heard = "n a ʃ ɪ p"
+
+    # Act
+    scores = _score(tmp_path, "new ship", heard)
+
+    # Assert
+    assert scores[0].wrong
+    assert scores[0].expected == "n j uː"

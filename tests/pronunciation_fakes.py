@@ -18,6 +18,8 @@ BIG, b ˈɪ g
 CAR, k ˈɑː
 CUP, k ˈɐ p
 RED, ɹ ˈɛ d
+OUR, ˈaʊ ə
+NEW, n j ˈuː
 THINK, θ ˈɪ ŋ k
 """
 

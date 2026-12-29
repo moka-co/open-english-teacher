@@ -10,6 +10,7 @@ from open_english_teacher.pronunciation.blocks import group_wrong_words
 from open_english_teacher.pronunciation.dictionary import DICTIONARY_PATH, BritfoneDictionary
 from open_english_teacher.pronunciation.llm_steps import LLMTranscriber, Transcriber
 from open_english_teacher.pronunciation.models import PronunciationReport, WordScore
+from open_english_teacher.pronunciation.reading import is_possible_transcript, use_sentence_words
 from open_english_teacher.pronunciation.recognizer import (
     PhonemeRecognizer,
     Wav2Vec2PhonemeRecognizer,
@@ -50,20 +51,29 @@ class PronunciationChecker:
         if callable(warmup_recognizer):
             warmup_recognizer()
 
-    def check(self, wav_bytes: bytes, *, tutor_message: str | None) -> PronunciationReport:
-        """Score a recording. Failures are logged and reported as `unavailable`."""
+    def check(
+        self, wav_bytes: bytes, *, tutor_message: str | None, sentence: str | None = None
+    ) -> PronunciationReport:
+        """Score a recording. Failures are logged and reported as `unavailable`.
+
+        `sentence` is the one the student was asked to read, if any.
+        """
         try:
             # Local steps first, so a missing model or dictionary costs no LLM call.
             dictionary = self._get_dictionary()
             heard = self.recognizer.recognise(wav_bytes)
-            sentence = self.transcriber.transcribe(wav_bytes, tutor_message=tutor_message)
-            words = score_sentence(sentence, heard, dictionary, threshold=self.threshold)
+            spoken = self.transcriber.transcribe(wav_bytes, tutor_message=tutor_message)
+            if not is_possible_transcript(spoken, heard):
+                raise ValueError("the transcript has more words than the sounds that were heard")
+            if sentence is not None:
+                spoken = use_sentence_words(spoken, sentence)
+            words = score_sentence(spoken, heard, dictionary, threshold=self.threshold)
         except Exception as exc:
             logger.warning("Pronunciation check unavailable: %s", exc)
             return PronunciationReport(status="unavailable")
         if not words:
             return PronunciationReport(status="no_english")
-        return PronunciationReport(status="checked", sentence=sentence, words=words)
+        return PronunciationReport(status="checked", sentence=spoken, words=words)
 
 
 def _verdict(score: WordScore, *, deferred: bool = False) -> str:

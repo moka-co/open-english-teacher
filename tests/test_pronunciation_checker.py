@@ -158,3 +158,40 @@ def test_load_prompt_when_transcribing_asks_for_words_beyond_the_proposed_senten
     # Assert
     assert tutor_message in prompt
     assert "every other word they said" in prompt
+
+
+def test_check_when_transcript_has_more_words_than_sounds_is_unavailable(tmp_path: Path) -> None:
+    # Arrange: the model described the task instead of writing what was said
+    leaked = "The ship is big. The ship is big. Is the ship big? The car is red."
+    checker = _checker(tmp_path, FakeRecognizer("ʃ ɪ p ɪ z b ɪ ɡ"), leaked)
+
+    # Act
+    report = checker.check(b"wav", tutor_message=None)
+
+    # Assert
+    assert report.status == "unavailable"
+    assert report.words == []
+
+
+@pytest.mark.parametrize(
+    ("transcript", "scored"),
+    [
+        ("The sheep is big", "The ship is big"),
+        ("the ship is pig.", "the ship is big."),
+        ("The the ship is big", "The the ship is big"),
+        ("The ship is", "The ship is"),
+        ("the ship ship big", "the ship ship big"),
+        ("Is the car red?", "Is the car red?"),
+    ],
+)
+def test_check_when_practice_sentence_is_read_scores_its_words(
+    tmp_path: Path, transcript: str, scored: str
+) -> None:
+    # Arrange
+    checker = _checker(tmp_path, FakeRecognizer("ð ə ʃ ɪ p ɪ z b ɪ ɡ"), transcript)
+
+    # Act
+    report = checker.check(b"wav", tutor_message=None, sentence="The ship is big.")
+
+    # Assert
+    assert report.sentence == scored

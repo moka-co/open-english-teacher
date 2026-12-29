@@ -122,7 +122,9 @@ def create_review_router(
 
         report = PronunciationReport(status="unavailable")
         if pronunciation_checker is not None:
-            report = pronunciation_checker.check(trimmed_wav, tutor_message=record.text)
+            report = pronunciation_checker.check(
+                trimmed_wav, tutor_message=record.text, sentence=record.text
+            )
 
         if report.status != "checked":
             remaining = max(0, MAX_REVIEW_ATTEMPTS_PER_DAY - attempts_today)
