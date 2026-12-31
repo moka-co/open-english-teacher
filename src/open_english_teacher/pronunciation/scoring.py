@@ -5,7 +5,7 @@ import re
 from open_english_teacher.config import DEFAULT_WRONG_WORD_THRESHOLD
 from open_english_teacher.pronunciation.dictionary import BritfoneDictionary
 from open_english_teacher.pronunciation.models import WordScore
-from open_english_teacher.pronunciation.phonemes import VOWELS, from_model, matches
+from open_english_teacher.pronunciation.phonemes import SECOND_CHOICE, VOWELS, from_model, matches
 
 WORD_PATTERN = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 
@@ -89,6 +89,44 @@ def _align_segments(variants: list[list[list[str | None]]], heard: list[str]) ->
     return segments
 
 
+def _in_british_symbols(expected: list[str | None], segment: list[str]) -> str:
+    """What was heard, with each accepted sound written as the dictionary writes it.
+
+    The model and the dictionary use different symbols for some sounds, such as ɔ and ɒ,
+    and a difference in writing must not look like a mistake.
+    """
+    heard = [(phoneme, i) for i, symbol in enumerate(segment) for phoneme in from_model(symbol)]
+    rows, columns = len(expected), len(heard)
+    # cost[i][j]: errors left when `i` expected and `j` heard phonemes are already used.
+    cost = [[rows - i + columns - j for j in range(columns + 1)] for i in range(rows + 1)]
+    for i in reversed(range(rows)):
+        for j in reversed(range(columns)):
+            differs = 0 if matches(expected[i], heard[j][0]) else 1
+            cost[i][j] = min(cost[i + 1][j + 1] + differs, cost[i + 1][j] + 1, cost[i][j + 1] + 1)
+
+    accepted: dict[int, list[str]] = {}
+    refused: set[int] = set()
+    i = j = 0
+    while j < columns:
+        phoneme, symbol_index = heard[j]
+        if i < rows and matches(expected[i], phoneme) and cost[i][j] == cost[i + 1][j + 1]:
+            accepted.setdefault(symbol_index, []).append(expected[i])
+            i, j = i + 1, j + 1
+        elif i < rows and cost[i][j] == cost[i + 1][j] + 1:
+            i += 1
+        else:
+            refused.add(symbol_index)
+            if i < rows and cost[i][j] == cost[i + 1][j + 1] + 1:
+                i += 1
+            j += 1
+    return " ".join(
+        " ".join(accepted[index])
+        if index in accepted and index not in refused
+        else symbol.split(SECOND_CHOICE)[0]
+        for index, symbol in enumerate(segment)
+    )
+
+
 def _without_soft_y(variant: list[str | None]) -> list[str | None]:
     """The phonetic model often misses the y sound of "new", even in a British voice."""
     return ["n", *variant[2:]] if variant[:3] == ["n", "j", "uː"] else variant
@@ -140,7 +178,14 @@ def score_sentence(
         heard_text = " ".join(segment)
         if _ANY in word_variants[0]:
             scores.append(
-                WordScore(word=word, error=None, wrong=False, expected="", heard=heard_text)
+                WordScore(
+                    word=word,
+                    error=None,
+                    wrong=False,
+                    expected="",
+                    heard=" ".join(symbol.split(SECOND_CHOICE)[0] for symbol in segment),
+                    model_heard=heard_text,
+                )
             )
             continue
         part = [phoneme for symbol in segment for phoneme in from_model(symbol)]
@@ -156,13 +201,15 @@ def score_sentence(
             if is_weak
             else word_variants
         )
+        closest = min(advised, key=error_of)
         scores.append(
             WordScore(
                 word=word,
                 error=round(error, 2),
                 wrong=error > threshold,
-                expected=" ".join(min(advised, key=error_of)),
-                heard=heard_text,
+                expected=" ".join(closest),
+                heard=_in_british_symbols(closest, segment),
+                model_heard=heard_text,
                 example=_weak_phrase(words, index) if is_weak else None,
             )
         )

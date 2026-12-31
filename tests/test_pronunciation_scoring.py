@@ -229,3 +229,57 @@ def test_score_sentence_when_new_is_wrong_advises_the_british_form(tmp_path: Pat
     # Assert
     assert scores[0].wrong
     assert scores[0].expected == "n j uː"
+
+
+def test_score_sentence_when_short_o_is_a_close_second_accepts_it(tmp_path: Path) -> None:
+    # Arrange
+    heard = "tʃ ɑ|ɒ p"
+
+    # Act
+    scores = _score(tmp_path, "chop", heard)
+
+    # Assert
+    assert not scores[0].wrong
+    assert scores[0].heard == "tʃ ɒ p"
+    assert scores[0].model_heard == heard
+
+
+def test_score_sentence_when_short_o_is_not_a_close_second_flags_the_word(tmp_path: Path) -> None:
+    # Arrange
+    heard = "tʃ ɑ p"
+
+    # Act
+    scores = _score(tmp_path, "chop", heard)
+
+    # Assert
+    assert scores[0].wrong
+    assert scores[0].heard == "tʃ ɑ p"
+
+
+def test_score_sentence_when_second_choice_is_not_expected_judges_the_first(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    heard = "k ɑː|ɒ k ʌ|ɒ p b ɑ|ɒ ɡ"
+
+    # Act
+    car, cup, big = _score(tmp_path, "car cup big", heard)
+
+    # Assert
+    assert (car.wrong, cup.wrong, big.wrong) == (False, False, True)
+    assert big.heard == "b ɑ ɡ"
+
+
+def test_score_sentence_when_word_is_wrong_shows_accepted_sounds_in_british_symbols(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    heard = "ʃ ɔ p"
+
+    # Act
+    scores = _score(tmp_path, "chop", heard)
+
+    # Assert
+    assert scores[0].wrong
+    assert scores[0].expected == "tʃ ɒ p"
+    assert scores[0].heard == "ʃ ɒ p"

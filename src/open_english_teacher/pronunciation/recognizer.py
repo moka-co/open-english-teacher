@@ -16,9 +16,15 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any, Protocol
 
+from open_english_teacher.pronunciation.phonemes import SECOND_CHOICE, VOWELS, from_model
+
 MODEL_NAME = "facebook/wav2vec2-xlsr-53-espeak-cv-ft"
 MODEL_SAMPLE_RATE = 16000
 BLANK_ID = 0
+SHORT_O = "ɒ"
+# The model is unsure about this vowel even with British voices, so a close second counts.
+# With half of the winner's probability, American voices (which say ɑ) are still refused.
+SHORT_O_MIN_SHARE = 0.5
 logger = logging.getLogger(__name__)
 
 
@@ -52,13 +58,36 @@ def read_wav(wav_bytes: bytes) -> list[float]:
     return resample(mono, rate, MODEL_SAMPLE_RATE)
 
 
-def decode_ctc(ids: list[int], tokens: dict[int, str]) -> list[str]:
-    """Greedy CTC decoding: merge repeated frames, then drop blanks and special tokens."""
-    return [
-        tokens[token_id]
-        for token_id, _ in groupby(ids)
-        if token_id != BLANK_ID and not tokens[token_id].startswith("<")
-    ]
+def decode_ctc(
+    ids: list[int],
+    tokens: dict[int, str],
+    *,
+    best: list[float] | None = None,
+    short_o: list[float] | None = None,
+) -> list[str]:
+    """Greedy CTC decoding: merge repeated frames, then drop blanks and special tokens.
+
+    `best` and `short_o` are the probabilities, per frame, of the chosen symbol and of the
+    British short "o". A vowel that beats the short "o" only narrowly is returned with it,
+    as in "ɑ|ɒ".
+    """
+    symbols: list[str] = []
+    frame = 0
+    for token_id, group in groupby(ids):
+        start, frame = frame, frame + len(list(group))
+        symbol = tokens[token_id]
+        if token_id == BLANK_ID or symbol.startswith("<"):
+            continue
+        if (
+            best
+            and short_o
+            and symbol[0] in VOWELS
+            and SHORT_O not in from_model(symbol)
+            and max(short_o[start:frame]) >= SHORT_O_MIN_SHARE * max(best[start:frame])
+        ):
+            symbol += SECOND_CHOICE + SHORT_O
+        symbols.append(symbol)
+    return symbols
 
 
 class Wav2Vec2PhonemeRecognizer:
@@ -107,4 +136,8 @@ class Wav2Vec2PhonemeRecognizer:
         )
         with torch.inference_mode():
             logits = model(**inputs).logits
-        return decode_ctc(logits.argmax(dim=-1)[0].tolist(), tokens)
+        probabilities = logits[0].softmax(dim=-1)
+        best, ids = probabilities.max(dim=-1)
+        short_o_ids = [i for i, token in tokens.items() if from_model(token) == (SHORT_O,)]
+        short_o = probabilities[:, short_o_ids].max(dim=-1).values
+        return decode_ctc(ids.tolist(), tokens, best=best.tolist(), short_o=short_o.tolist())

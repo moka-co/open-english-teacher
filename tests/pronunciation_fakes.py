@@ -16,6 +16,7 @@ SHIP, ʃ ˈɪ p
 IS, ˈɪ z
 BIG, b ˈɪ g
 CAR, k ˈɑː
+CHOP, tʃ ˈɒ p
 CUP, k ˈɐ p
 RED, ɹ ˈɛ d
 OUR, ˈaʊ ə

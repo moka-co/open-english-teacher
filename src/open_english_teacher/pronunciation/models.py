@@ -13,6 +13,8 @@ class WordScore(BaseModel):
     wrong: bool
     expected: str
     heard: str
+    # The symbols exactly as the phonetic model gave them, kept in the logs.
+    model_heard: str = ""
     # What to play instead of the word alone: "a" by itself is read as the letter.
     example: str | None = None
 

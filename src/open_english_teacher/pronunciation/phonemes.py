@@ -4,6 +4,8 @@ Both sides are mapped to one British IPA notation before they are compared.
 """
 
 STRESS_AND_TONE = "ˈˌˑ.0123456789"
+# Joins the sound the model chose and a close second one: "ɑ|ɒ".
+SECOND_CHOICE = "|"
 VOWELS = set("aeiouyæɐɑɒɔəɚɛɜɪɨʉʊʌᵻɯøœ")
 
 # One model or dictionary symbol -> the phonemes it stands for.
@@ -70,10 +72,17 @@ def from_dictionary(symbols: list[str]) -> list[str]:
 
 def from_model(symbol: str) -> tuple[str, ...]:
     """Convert one model symbol to zero or more phonemes in the comparison notation."""
-    cleaned = _clean(symbol)
-    return SYMBOLS.get(cleaned, (cleaned,) if cleaned else ())
+    first, _, second = symbol.partition(SECOND_CHOICE)
+    cleaned = _clean(first)
+    phonemes = SYMBOLS.get(cleaned, (cleaned,) if cleaned else ())
+    if second and len(phonemes) == 1:
+        return (f"{phonemes[0]}{SECOND_CHOICE}{second}",)
+    return phonemes
 
 
 def matches(expected: str, heard: str) -> bool:
     """Return whether a heard phoneme counts as the expected one."""
-    return expected == heard or expected in HEARD_EQUIVALENTS.get(heard, frozenset())
+    return any(
+        expected == choice or expected in HEARD_EQUIVALENTS.get(choice, frozenset())
+        for choice in heard.split(SECOND_CHOICE)
+    )
