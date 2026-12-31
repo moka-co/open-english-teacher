@@ -23,6 +23,7 @@ from open_english_teacher.config import DEFAULT_SETTINGS, Settings
 from open_english_teacher.logging import EventLogger, UserActionEvent
 from open_english_teacher.practice import PracticeService
 from open_english_teacher.sessions import SessionStore
+from open_english_teacher.voice.tts import PronunciationAudioCache
 
 OPENING_INSTRUCTION = (
     "Start a new English practice session: greet me briefly and ask if "
@@ -38,6 +39,7 @@ def create_chat_router(
     session_store: SessionStore,
     practice_service: PracticeService,
     settings: Settings = DEFAULT_SETTINGS,
+    pronunciation_cache: PronunciationAudioCache | None = None,
 ) -> APIRouter:
     """Create the router for tutor chat and session-start endpoints."""
     router = APIRouter()
@@ -80,6 +82,8 @@ def create_chat_router(
             model_name=model_name,
             logged_messages=[{"role": "user", "content": OPENING_INSTRUCTION}],
         )
+        if pronunciation_cache is not None and examples:
+            pronunciation_cache.preload(examples)
         return ChatResponse(reply=reply_text, model=model_name, examples=examples)
 
     @router.post("/api/chat", response_model_exclude_none=True)
@@ -111,6 +115,8 @@ def create_chat_router(
             difficulty=request.difficulty,
             focus_words=request.focus_words,
         )
+        if pronunciation_cache is not None and examples:
+            pronunciation_cache.preload(examples)
 
         if session_id is not None:
             latest_user = request.messages[-1]

@@ -1,3 +1,4 @@
+import threading
 from pathlib import Path
 
 import pytest
@@ -135,6 +136,95 @@ def test_pronunciation_cache_when_synthesizer_fails_raises_synthesis_error_and_l
     with pytest.raises(SpeechSynthesisError):
         cache.get_or_create("thought")
 
+    words_dir = tmp_path / "tts" / "words"
+    if words_dir.exists():
+        assert list(words_dir.iterdir()) == []
+
+
+def test_pronunciation_cache_preload_when_mix_of_cached_duplicate_invalid_and_new_items_synthesizes_only_missing(  # noqa: E501
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    synth = FakeSpeechSynthesizer(payload=b"MP3DATA-PRELOAD")
+    cache = PronunciationAudioCache(data_dir=tmp_path, synthesizer=synth)
+    cache.get_or_create("thought")
+    synth.calls.clear()
+
+    # Act
+    futures = cache.preload(
+        ["Thought,", "Could you check, please?", "12345", "could you check, please?"]
+    )
+    for future in futures:
+        future.result(timeout=5.0)
+
+    # Assert
+    assert synth.calls == ["could you check, please?"]
+    phrase_files = list((tmp_path / "tts" / "phrases").glob("*.mp3"))
+    assert len(phrase_files) == 1
+    assert phrase_files[0].read_bytes() == b"MP3DATA-PRELOAD"
+
+
+def test_pronunciation_cache_when_preload_in_flight_and_get_or_create_called_synthesizes_once(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    started = threading.Event()
+    release = threading.Event()
+
+    class BlockingSpeechSynthesizer:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def synthesize(self, text: str) -> bytes:
+            self.calls.append(text)
+            started.set()
+            assert release.wait(timeout=5.0)
+            return b"MP3DATA-SHARED"
+
+    synth = BlockingSpeechSynthesizer()
+    cache = PronunciationAudioCache(data_dir=tmp_path, synthesizer=synth)
+    result_holder: list[tuple[Path, str, bool]] = []
+
+    def call_get_or_create() -> None:
+        result_holder.append(cache.get_or_create("could you check, please?"))
+
+    # Act
+    futures = cache.preload(["Could you check, please?"])
+    assert started.wait(timeout=5.0)
+    worker = threading.Thread(target=call_get_or_create)
+    worker.start()
+    timer = threading.Timer(0.05, release.set)
+    timer.start()
+    for future in futures:
+        future.result(timeout=5.0)
+    worker.join(timeout=5.0)
+    timer.cancel()
+
+    # Assert
+    assert len(result_holder) == 1
+    mp3_path, kind, cached = result_holder[0]
+    assert kind == "phrase"
+    assert cached is True
+    assert mp3_path.read_bytes() == b"MP3DATA-SHARED"
+    assert synth.calls == ["could you check, please?"]
+
+
+def test_pronunciation_cache_preload_when_synthesizer_fails_or_missing_swallows_error_without_partial_files(  # noqa: E501
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    unconfigured_cache = PronunciationAudioCache(data_dir=tmp_path, synthesizer=None)
+    failing_synth = FakeSpeechSynthesizer(error=SpeechSynthesisError("network offline"))
+    failing_cache = PronunciationAudioCache(data_dir=tmp_path, synthesizer=failing_synth)
+
+    # Act
+    no_synth_futures = unconfigured_cache.preload(["thought"])
+    failing_futures = failing_cache.preload(["thought"])
+    for future in failing_futures:
+        future.result(timeout=5.0)
+
+    # Assert
+    assert no_synth_futures == []
     words_dir = tmp_path / "tts" / "words"
     if words_dir.exists():
         assert list(words_dir.iterdir()) == []

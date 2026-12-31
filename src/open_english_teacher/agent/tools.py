@@ -8,6 +8,7 @@ from langchain_core.tools import BaseTool, tool
 
 from open_english_teacher.config import Difficulty
 from open_english_teacher.practice.service import PracticeService
+from open_english_teacher.voice.tts import PronunciationAudioCache
 
 _CURRENT_SESSION_ID: ContextVar[int | None] = ContextVar("current_session_id", default=None)
 _PREFERRED_TOPIC: ContextVar[str | None] = ContextVar("preferred_topic", default=None)
@@ -43,6 +44,7 @@ def create_generate_exercise_phrase_tool(
     practice_service: PracticeService,
     *,
     level: str = "B2 First",
+    pronunciation_cache: PronunciationAudioCache | None = None,
 ) -> BaseTool:
     """Create the LangGraph tool that generates and persists a practice sentence."""
 
@@ -69,6 +71,8 @@ def create_generate_exercise_phrase_tool(
             )
         except ValueError as exc:
             return str(exc)
+        if pronunciation_cache is not None:
+            pronunciation_cache.preload([record.text])
         prefix = "Review: true\n" if is_review else ""
         return (
             f"{prefix}Topic: {record.topic} | Difficulty: {record.difficulty}\n"

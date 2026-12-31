@@ -94,10 +94,15 @@ def create_voice_router(
     practice_service: PracticeService | None = None,
     word_store: WordStore | None = None,
     settings: Settings = DEFAULT_SETTINGS,
+    pronunciation_cache: PronunciationAudioCache | None = None,
 ) -> APIRouter:
     """Create the router for multimodal voice chat endpoints."""
     router = APIRouter()
-    pronunciation_cache = PronunciationAudioCache(data_dir=data_dir, synthesizer=speech_synthesizer)
+    active_pronunciation_cache = (
+        pronunciation_cache
+        if pronunciation_cache is not None
+        else PronunciationAudioCache(data_dir=data_dir, synthesizer=speech_synthesizer)
+    )
     active_word_store = word_store if word_store is not None else WordStore(data_dir=data_dir)
 
     @router.post("/api/voice/transcribe")
@@ -126,7 +131,7 @@ def create_voice_router(
         """Return British English MP3 audio for a target word or practice phrase."""
         try:
             _, normalized_text = normalize_pronunciation_text(text)
-            mp3_path, kind, cached = pronunciation_cache.get_or_create(text)
+            mp3_path, kind, cached = active_pronunciation_cache.get_or_create(text)
         except InvalidPronunciationTextError as exc:
             tip = "Provide an English word or short practice phrase (up to 300 characters)."
             raise http_error(400, str(exc), tip) from exc
@@ -271,6 +276,8 @@ def create_voice_router(
                 difficulty=request.difficulty,
             )
             examples = use_spoken_examples(examples, report.words)
+            if examples:
+                active_pronunciation_cache.preload(examples)
             transcript, reply_text = split_transcript(reply_text)
 
             if session_id is not None:

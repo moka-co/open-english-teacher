@@ -37,7 +37,11 @@ from open_english_teacher.pronunciation import PronunciationChecker, build_defau
 from open_english_teacher.sessions import SessionStore
 from open_english_teacher.users import AuthSessionManager, UserStore
 from open_english_teacher.voice.transcription import SpokenTranscriber, WhisperSpokenTranscriber
-from open_english_teacher.voice.tts import EdgeTtsSynthesizer, SpeechSynthesizer
+from open_english_teacher.voice.tts import (
+    EdgeTtsSynthesizer,
+    PronunciationAudioCache,
+    SpeechSynthesizer,
+)
 from open_english_teacher.warmup import ModelWarmupTracker, configure_app_logging
 from open_english_teacher.words import WordStore
 
@@ -92,6 +96,7 @@ def create_app(
     def _native_language():
         return user_store.get_or_create_user().native_language
 
+    pronunciation_cache = PronunciationAudioCache(data_dir=data_dir, synthesizer=speech_synthesizer)
     practice_service = PracticeService(
         sentence_store=sentence_store,
         session_store=session_store,
@@ -99,7 +104,9 @@ def create_app(
         or LLMSentenceGenerator(native_language_provider=_native_language),
         settings=settings,
     )
-    practice_tool = create_generate_exercise_phrase_tool(practice_service)
+    practice_tool = create_generate_exercise_phrase_tool(
+        practice_service, pronunciation_cache=pronunciation_cache
+    )
 
     @cache
     def get_graph() -> CompiledStateGraph:
@@ -157,6 +164,7 @@ def create_app(
             session_store=session_store,
             practice_service=practice_service,
             settings=settings,
+            pronunciation_cache=pronunciation_cache,
         )
     )
     application.include_router(create_events_router(event_logger=event_logger))
@@ -176,6 +184,7 @@ def create_app(
             practice_service=practice_service,
             word_store=word_store,
             settings=settings,
+            pronunciation_cache=pronunciation_cache,
         )
     )
     application.include_router(
