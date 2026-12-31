@@ -164,10 +164,9 @@ describe("StatisticsScreen", () => {
     expect(screen.getAllByText("4.2 min").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("test_statistics_screen_when_words_and_reviews_wait_puts_them_first_with_actions", async () => {
+  it("test_statistics_screen_when_difficult_words_exist_offers_practise_action_without_review_banner", async () => {
     // Arrange
     const onPractiseWords = vi.fn();
-    const onReview = vi.fn();
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -196,18 +195,16 @@ describe("StatisticsScreen", () => {
         }),
       }),
     );
-    render(
-      <StatisticsScreen dueCount={2} onPractiseWords={onPractiseWords} onReview={onReview} />,
-    );
+    render(<StatisticsScreen onPractiseWords={onPractiseWords} />);
 
     // Act
     fireEvent.click(await screen.findByRole("button", { name: "Practise these" }));
-    fireEvent.click(screen.getByRole("button", { name: "Review 2 sentences" }));
 
     // Assert
     expect(onPractiseWords).toHaveBeenCalledWith(["weather"]);
-    expect(onReview).toHaveBeenCalledTimes(1);
     expect(screen.getByText("New sentences this week").parentElement).toHaveTextContent("7");
+    expect(screen.queryByText(/ready for review/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Review\b/i })).toBeNull();
     expect(screen.queryByText(/Topics still missing/)).toBeNull();
   });
 });

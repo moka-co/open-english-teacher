@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetPlaybackCoordinator } from "../audio/playbackCoordinator";
 import { ReviewScreen } from "./ReviewScreen";
 
 vi.mock("../audio/useVoiceRecorder", () => ({
@@ -27,7 +28,24 @@ vi.mock("../audio/useVoiceRecorder", () => ({
 
 function stubMicrophone() {}
 
+function stubAudio() {
+  const players: FakeAudio[] = [];
+  class FakeAudio {
+    onended: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onplaying: (() => void) | null = null;
+    play = vi.fn().mockResolvedValue(undefined);
+    pause = vi.fn();
+    constructor(public src: string) {
+      players.push(this);
+    }
+  }
+  vi.stubGlobal("Audio", FakeAudio);
+  return players;
+}
+
 afterEach(() => {
+  resetPlaybackCoordinator();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -99,9 +117,60 @@ describe("ReviewScreen", () => {
     expect(wrongSpans[1]).toHaveTextContent("quiet");
     expect(wrongSpans[1]).toHaveClass("bg-red-100", "text-red-700");
 
-    expect(screen.getByText("24 hours")).toBeInTheDocument();
+    expect(screen.queryByText("24 hours")).toBeNull();
     expect(screen.getByText(/3 of 3 attempts left today/i)).toBeInTheDocument();
     expect(container.innerHTML).not.toMatch(/green|emerald|lime|teal/);
+  });
+
+  it("test_review_screen_when_phrase_or_words_clicked_plays_british_pronunciation", async () => {
+    // Arrange
+    const players = stubAudio();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          due_cards: [
+            {
+              id: 1,
+              topic: "health and fitness",
+              text: "Although my trainer thought I should rest.",
+              difficulty: "medium",
+              wrong_words: ["although"],
+              review_step: 0,
+              interval_label: "24 hours",
+              next_review_at: "2026-12-22T09:00:00Z",
+              attempts_today: 0,
+              max_attempts_per_day: 3,
+              remaining_attempts_today: 3,
+            },
+          ],
+          upcoming_count: 0,
+          next_due_at: null,
+        }),
+      }),
+    );
+
+    render(<ReviewScreen sessionId={5} />);
+    const phraseBtn = await screen.findByRole("button", {
+      name: "Pronounce phrase: Although my trainer thought I should rest.",
+    });
+    const wrongWordBtn = screen.getByRole("button", { name: "Pronounce word: Although" });
+    const normalWordBtn = screen.getByRole("button", { name: "Pronounce word: trainer" });
+
+    // Act
+    fireEvent.click(phraseBtn);
+    fireEvent.click(wrongWordBtn);
+    fireEvent.click(normalWordBtn);
+
+    // Assert
+    expect(wrongWordBtn).toHaveAttribute("data-review-wrong", "true");
+    expect(players).toHaveLength(3);
+    expect(players[0].src).toBe(
+      `/api/voice/pronounce?text=${encodeURIComponent("Although my trainer thought I should rest.")}&session_id=5`,
+    );
+    expect(players[1].src).toBe("/api/voice/pronounce?text=Although&session_id=5");
+    expect(players[2].src).toBe("/api/voice/pronounce?text=trainer&session_id=5");
   });
 
   it("test_review_screen_when_card_read_aloud_and_passed_shows_blue_verdict_and_advances_on_next", async () => {
@@ -163,11 +232,13 @@ describe("ReviewScreen", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(<ReviewScreen sessionId={1} />);
-    await screen.findByText("24 hours");
+    await screen.findByText("travel and holidays");
+    expect(screen.queryByText("24 hours")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
-    expect(screen.getByText("48 hours")).toBeInTheDocument();
+    expect(screen.getByText("food and drink")).toBeInTheDocument();
+    expect(screen.queryByText("48 hours")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
-    expect(screen.getByText("24 hours")).toBeInTheDocument();
+    expect(screen.getByText("travel and holidays")).toBeInTheDocument();
 
     // Act
     fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
@@ -182,7 +253,8 @@ describe("ReviewScreen", () => {
 
     const nextButton = await screen.findByRole("button", { name: "Next card" });
     fireEvent.click(nextButton);
-    expect(await screen.findByText("48 hours")).toBeInTheDocument();
+    expect(await screen.findByText("food and drink")).toBeInTheDocument();
+    expect(screen.queryByText("48 hours")).toBeNull();
   });
 
   it("test_review_screen_when_attempt_needs_retry_updates_remaining_attempts_and_shows_scored_words", async () => {
@@ -247,7 +319,7 @@ describe("ReviewScreen", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { container } = render(<ReviewScreen sessionId={1} />);
-    await screen.findByText("24 hours");
+    await screen.findByText("travel and holidays");
 
     // Act
     fireEvent.click(screen.getByRole("button", { name: "Record audio" }));
@@ -259,6 +331,9 @@ describe("ReviewScreen", () => {
       await screen.findByText("Almost there — check ship. You have 2 attempts left today."),
     ).toBeInTheDocument();
     expect(screen.getByText(/2 of 3 attempts left today/i)).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Pronounce phrase: The ship sailed." }),
+    ).toHaveLength(1);
     const wrongScored = container.querySelector('[data-word-wrong="true"]');
     expect(wrongScored).toBeInTheDocument();
     expect(wrongScored).toHaveTextContent("ship");

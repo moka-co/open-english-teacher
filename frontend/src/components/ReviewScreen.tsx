@@ -8,7 +8,7 @@ import {
 import { formatWhen } from "../api/dates";
 import { useRecordingShortcut } from "../audio/useRecordingShortcut";
 import { useVoiceRecorder } from "../audio/useVoiceRecorder";
-import { PronunciationExamples } from "./PronunciationExamples";
+import { PronunciationExamples, plainText } from "./PronunciationExamples";
 import { ReplayButton } from "./ReplayButton";
 import { ScoredWordsStrip } from "./ScoredWordsStrip";
 import { VoiceRecordButton } from "./VoiceRecordButton";
@@ -16,39 +16,6 @@ import { VoiceRecordButton } from "./VoiceRecordButton";
 interface ReviewScreenProps {
   sessionId: number | null;
   onReviewed?: () => void;
-}
-
-const TOKEN_PUNCTUATION_RE = /^([.,!?;:"“”‘’()[\]—–-]*)(.+?)([.,!?;:"“”‘’()[\]—–-]*)$/;
-
-function renderHighlightedSentence(text: string, wrongWords: string[]) {
-  const wrongSet = new Set(wrongWords.map((w) => w.toLowerCase()));
-  const tokens = text.split(/\s+/).filter(Boolean);
-
-  return tokens.map((token, idx) => {
-    const match = token.match(TOKEN_PUNCTUATION_RE);
-    const lead = match?.[1] ?? "";
-    const core = match?.[2] ?? token;
-    const trail = match?.[3] ?? "";
-    const isWrong = wrongSet.has(core.toLowerCase());
-
-    return (
-      <span key={`${idx}-${token}`}>
-        {idx > 0 ? " " : ""}
-        {lead}
-        {isWrong ? (
-          <span
-            data-review-wrong="true"
-            className="rounded bg-red-100 px-1 py-0.5 font-medium text-red-700"
-          >
-            {core}
-          </span>
-        ) : (
-          <span>{core}</span>
-        )}
-        {trail}
-      </span>
-    );
-  });
 }
 
 export function ReviewScreen({ sessionId, onReviewed }: ReviewScreenProps) {
@@ -76,6 +43,19 @@ export function ReviewScreen({ sessionId, onReviewed }: ReviewScreenProps) {
   }, [loadQueue]);
 
   const currentCard = dueCards[0] ?? null;
+
+  const wrongWordSet = useMemo(
+    () => new Set((currentCard?.wrong_words ?? []).map((w) => w.toLowerCase())),
+    [currentCard?.wrong_words],
+  );
+
+  const extraExamples = useMemo(
+    () =>
+      attemptResult && currentCard
+        ? attemptResult.examples.filter((item) => plainText(item) !== plainText(currentCard.text))
+        : [],
+    [attemptResult, currentCard],
+  );
 
   const handleRecordingComplete = useCallback(
     async (audioBase64: string) => {
@@ -160,9 +140,6 @@ export function ReviewScreen({ sessionId, onReviewed }: ReviewScreenProps) {
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700">
                   {currentCard.topic}
                 </span>
-                <span className="rounded-full bg-blue-50 px-2.5 py-0.5 font-medium text-blue-700">
-                  {currentCard.interval_label}
-                </span>
               </div>
               <span>
                 {currentCard.remaining_attempts_today} of {currentCard.max_attempts_per_day}{" "}
@@ -170,9 +147,14 @@ export function ReviewScreen({ sessionId, onReviewed }: ReviewScreenProps) {
               </span>
             </div>
 
-            <p className="mt-4 text-xl leading-relaxed text-slate-900">
-              {renderHighlightedSentence(currentCard.text, currentCard.wrong_words)}
-            </p>
+            <div className="mt-4">
+              <PronunciationExamples
+                examples={[currentCard.text]}
+                sessionId={sessionId}
+                large
+                highlightedWords={wrongWordSet}
+              />
+            </div>
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <VoiceRecordButton
@@ -229,9 +211,9 @@ export function ReviewScreen({ sessionId, onReviewed }: ReviewScreenProps) {
                   />
                 )}
 
-                {attemptResult.examples.length > 0 && (
+                {extraExamples.length > 0 && (
                   <PronunciationExamples
-                    examples={attemptResult.examples}
+                    examples={extraExamples}
                     sessionId={sessionId}
                   />
                 )}

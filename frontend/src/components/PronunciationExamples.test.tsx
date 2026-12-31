@@ -176,3 +176,40 @@ test("test_pronunciation_examples_when_clicked_shows_spinner_without_extra_text_
   });
   expect(innerWordBtn.querySelector('[data-icon="spinner"]')).toBeNull();
 });
+
+test("test_pronunciation_examples_when_highlighted_words_given_styles_soft_red_and_plays_on_click", () => {
+  // Arrange
+  const players = stubAudio();
+  render(
+    <PronunciationExamples
+      examples={["Although we booked front-row seats, we rested."]}
+      highlightedWords={new Set(["although", "front"])}
+      sessionId={3}
+      large
+    />,
+  );
+
+  const althoughBtn = screen.getByRole("button", { name: "Pronounce word: Although" });
+  const frontBtn = screen.getByRole("button", { name: "Pronounce word: front" });
+  const rowBtn = screen.getByRole("button", { name: "Pronounce word: row" });
+
+  // Act
+  fireEvent.click(althoughBtn);
+  fireEvent.click(frontBtn);
+  fireEvent.click(rowBtn);
+
+  // Assert
+  expect(althoughBtn).toHaveAttribute("data-review-wrong", "true");
+  expect(althoughBtn).toHaveClass("bg-red-100", "text-red-700");
+  expect(frontBtn).toHaveAttribute("data-review-wrong", "true");
+  expect(frontBtn).toHaveClass("bg-red-100", "text-red-700");
+  expect(rowBtn).not.toHaveAttribute("data-review-wrong");
+  expect(rowBtn.className).not.toMatch(/red/);
+
+  expect(players).toHaveLength(3);
+  expect(players.map((p) => p.src)).toEqual([
+    "/api/voice/pronounce?text=Although&session_id=3",
+    "/api/voice/pronounce?text=front&session_id=3",
+    "/api/voice/pronounce?text=row&session_id=3",
+  ]);
+});
