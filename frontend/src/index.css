@@ -1,1 +1,31 @@
 @import "tailwindcss";
+
+/* Union Jack colours: the red of the flag, and its blue softened to be easy on the eyes. */
+@theme {
+  --color-blue-50: #f2f5fa;
+  --color-blue-100: #e2e9f4;
+  --color-blue-200: #c8d5ea;
+  --color-blue-300: #a3b7d9;
+  --color-blue-400: #7893c2;
+  --color-blue-500: #5a78ae;
+  --color-blue-600: #456399;
+  --color-blue-700: #385282;
+  --color-blue-800: #2f456d;
+  --color-blue-900: #283a5a;
+
+  --color-red-50: #fdf1f3;
+  --color-red-100: #fadde2;
+  --color-red-200: #f5c0c9;
+  --color-red-300: #ec8e9d;
+  --color-red-400: #e0566c;
+  --color-red-500: #cf2540;
+  --color-red-600: #c8102e;
+  --color-red-700: #a50d26;
+  --color-red-800: #850a1e;
+  --color-red-900: #650817;
+
+  /* Neutral light greys for surfaces; 500 is darkened to stay readable on them. */
+  --color-slate-50: #f1f2f4;
+  --color-slate-100: #e6e8ec;
+  --color-slate-500: #56657c;
+}

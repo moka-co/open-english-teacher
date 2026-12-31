@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: "jsdom",
     globals: true,
+    // The theme test reads the real colours; Vitest empties CSS files by default.
+    css: { include: [/src\/index\.css/] },
     setupFiles: "./src/test/setup.ts",
   },
 }));

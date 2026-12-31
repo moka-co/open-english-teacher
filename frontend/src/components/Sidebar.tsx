@@ -3,7 +3,7 @@ import { useState } from "react";
 import { formatThemeLabel } from "../api/practice";
 import type { SessionSummary } from "../api/sessions";
 import { DeleteConfirmation } from "./DeleteConfirmation";
-import { SettingsIcon, StrokeIcon } from "./icons";
+import { SettingsIcon, StrokeIcon, UnionJack } from "./icons";
 
 export type SidebarSection = "home" | "review" | "statistics" | "settings";
 
@@ -60,15 +60,13 @@ export function Sidebar({
           isOpen ? "fixed inset-y-0 left-0 z-30 flex shadow-xl" : "hidden"
         } w-64 shrink-0 flex-col border-r border-slate-200 bg-white p-5 md:static md:flex md:shadow-none`}
       >
-        <div className="mb-6 flex items-center justify-between">
-          <span className="inline-block rounded-md bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
-            B2 First
-          </span>
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <UnionJack className="h-10 w-20 shrink-0 rounded-md" />
           {isOpen && (
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 md:hidden"
+              className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 md:hidden"
             >
               Close menu
             </button>
@@ -104,7 +102,7 @@ export function Sidebar({
                 {badge && (
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                      isActive ? "bg-white text-blue-700" : "bg-blue-100 text-blue-700"
+                      isActive ? "bg-white text-red-600" : "bg-red-600 text-white"
                     }`}
                   >
                     {badge}

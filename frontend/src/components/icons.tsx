@@ -50,6 +50,27 @@ export function SettingsIcon({ className = "h-4 w-4 shrink-0" }) {
   );
 }
 
+/** The Union Jack, in the real colours and 2:1 proportions of the flag. */
+export function UnionJack({ className = "h-10 w-20" }) {
+  return (
+    <svg role="img" aria-label="British English" viewBox="0 0 60 30" className={className}>
+      <clipPath id="union-jack-red-diagonals">
+        <path d="M30 15h30v15zv15H0zH0V0zV0h30z" />
+      </clipPath>
+      <path d="M0 0h60v30H0z" fill="#012169" />
+      <path d="M0 0l60 30M60 0L0 30" stroke="#fff" strokeWidth="6" />
+      <path
+        d="M0 0l60 30M60 0L0 30"
+        clipPath="url(#union-jack-red-diagonals)"
+        stroke="#c8102e"
+        strokeWidth="4"
+      />
+      <path d="M30 0v30M0 15h60" stroke="#fff" strokeWidth="10" />
+      <path d="M30 0v30M0 15h60" stroke="#c8102e" strokeWidth="6" />
+    </svg>
+  );
+}
+
 export function SpinnerIcon({ className = "h-3.5 w-3.5" }) {
   return (
     <svg

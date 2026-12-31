@@ -54,3 +54,37 @@ test.each([{ message_count: 2 }, { topic: "sport" }])(
     expect(screen.getByText("Delete this chat?")).toBeVisible();
   },
 );
+
+test("test_sidebar_when_rendered_shows_british_flag_instead_of_level_badge", () => {
+  // Arrange, Act
+  renderSidebar({});
+
+  // Assert
+  expect(screen.getByRole("img", { name: "British English" })).toBeInTheDocument();
+  expect(screen.queryByText("B2 First")).toBeNull();
+});
+
+test.each([
+  ["home", "bg-red-600", "text-white"],
+  ["review", "bg-white", "text-red-600"],
+] as const)(
+  "test_review_badge_when_section_is_%s_uses_flag_red (%s, %s)",
+  (activeSection, background, text) => {
+    // Arrange, Act
+    render(
+      <Sidebar
+        activeSection={activeSection}
+        sessions={[]}
+        activeSessionId={null}
+        dueCount={11}
+        onSelectSection={() => {}}
+        onNewSession={() => {}}
+        onSelectSession={() => {}}
+        onDeleteSession={() => {}}
+      />,
+    );
+
+    // Assert
+    expect(screen.getByText("11")).toHaveClass(background, text);
+  },
+);

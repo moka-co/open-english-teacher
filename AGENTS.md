@@ -23,7 +23,7 @@ Guidelines for AI coding assistants working in `open-english-teacher`.
   - Use `INTEGER PRIMARY KEY`, UTC ISO-8601 `TEXT` timestamps, `data/`-relative paths, `CHECK` constraints for enums, and matching Pydantic models.
   - Store transcripts, attempts, and user-action events in JSON session logs and audio files on disk under `data/` (never in SQLite).
 - **Frontend (`frontend/`)**: React, TypeScript, Vite, Tailwind CSS v4.
-  - UI palette: white, blue, and grey/slate, with soft red for wrong words — **never use green**.
+  - UI palette: a softened Union Jack blue (`#456399`), red (`#C8102E`) and white, with grey/slate for text and borders. The `blue-*` and `red-*` scales are set in `frontend/src/index.css`. Keep red for wrong words, errors, deleting, recording and the Review count badge only (the Union Jack in the sidebar keeps the real flag colours), and do not use dark navy for large areas — **never use green**.
 - **Secrets & Auth**: `.env` holds `OPENROUTER_API_KEY` (and optional `RESET_PIN`); user PINs are stored hashed in `users.pin_hash`.
 
 ## 4. TDD, Testing & Verification
