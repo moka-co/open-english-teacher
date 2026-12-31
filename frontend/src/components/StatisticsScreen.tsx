@@ -9,19 +9,15 @@ import {
 import { LastSessionBanner } from "./LastSessionBanner";
 
 interface StatisticsScreenProps {
-  dueCount?: number;
   /** True while the tutor is busy, so a new exercise cannot start. */
   busy?: boolean;
-  onReview?: () => void;
   onPractiseWords?: (words: string[]) => void;
 }
 
 const MAX_FOCUS_WORDS = 5;
 
 export function StatisticsScreen({
-  dueCount = 0,
   busy = false,
-  onReview,
   onPractiseWords,
 }: StatisticsScreenProps) {
   const [stats, setStats] = useState<StatisticsPayload | null>(null);
@@ -73,21 +69,6 @@ export function StatisticsScreen({
           </div>
         ) : (
           <>
-            {dueCount > 0 && (
-              <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-5">
-                <p className="text-sm font-medium text-blue-900">
-                  {dueCount === 1 ? "A sentence is" : "Some sentences are"} ready for review.
-                </p>
-                <button
-                  type="button"
-                  onClick={onReview}
-                  className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
-                >
-                  Review {dueCount} {dueCount === 1 ? "sentence" : "sentences"}
-                </button>
-              </section>
-            )}
-
             {stats.difficult_words.length > 0 && (
               <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">

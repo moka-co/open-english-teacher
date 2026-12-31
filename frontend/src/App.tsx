@@ -511,9 +511,7 @@ export default function App() {
           />
         ) : activeSection === "statistics" ? (
           <StatisticsScreen
-            dueCount={dueCount}
             busy={isLoading}
-            onReview={() => handleSelectSection("review")}
             onPractiseWords={(words) => {
               handleSelectSection("home");
               void sendText(

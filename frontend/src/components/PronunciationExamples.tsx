@@ -17,6 +17,8 @@ interface PronunciationExamplesProps {
   markedWords?: Map<string, number>;
   openMark?: number | null;
   onMarkClick?: (mark: number) => void;
+  /** Lowercased words to highlight in soft red while keeping click-to-pronounce. */
+  highlightedWords?: ReadonlySet<string>;
 }
 
 /** Compare text without Markdown marks or spacing differences. */
@@ -37,6 +39,7 @@ export function PronunciationExamples({
   markedWords,
   openMark,
   onMarkClick,
+  highlightedWords,
 }: PronunciationExamplesProps) {
   const { activeKey, loadingKey, failed, toggle } = useExclusivePlayer();
   const sessionParam =
@@ -60,7 +63,7 @@ export function PronunciationExamples({
     };
   }
 
-  function renderWord(text: string, key: string, mark?: number) {
+  function renderWord(text: string, key: string, mark?: number, highlighted = false) {
     if (mark !== undefined) {
       return (
         <button
@@ -87,12 +90,21 @@ export function PronunciationExamples({
       <button
         key={key}
         {...playButtonProps(text, key)}
+        data-review-wrong={highlighted ? "true" : undefined}
         aria-label={`Pronounce word: ${text}`}
-        className={`inline-flex items-center rounded px-0.5 font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 ${
-          activeKey === key
-            ? "bg-blue-100 text-blue-700"
-            : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
-        }`}
+        className={
+          highlighted
+            ? `inline-flex items-center rounded px-1 py-0.5 font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 ${
+                activeKey === key
+                  ? "bg-red-200 text-red-800"
+                  : "bg-red-100 text-red-700 hover:bg-red-200"
+              }`
+            : `inline-flex items-center rounded px-0.5 font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 ${
+                activeKey === key
+                  ? "bg-blue-100 text-blue-700"
+                  : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+              }`
+        }
       >
         {loadingKey === key && <SpinnerIcon className="mr-1 h-3 w-3 shrink-0" />}
         {text}
@@ -168,20 +180,30 @@ export function PronunciationExamples({
               {words.map((word, wordIdx) => {
                 const [, leading, core, trailing] = TOKEN_PUNCTUATION_RE.exec(word)!;
                 const wordKey = `${itemKey}-w-${wordIdx}`;
+                const coreIsHighlighted = highlightedWords?.has(core.toLowerCase()) ?? false;
                 const parts = splitCompound(core);
                 const hasMark = parts.some((part) => markedWords?.has(`${wordIdx}-${part.partIndex}`));
+                const hasPartHighlight =
+                  !coreIsHighlighted &&
+                  parts.length > 1 &&
+                  parts.some(
+                    (part) =>
+                      part.partIndex !== null && highlightedWords?.has(part.text.toLowerCase()),
+                  );
                 return (
                   <span key={wordKey} className="inline-flex items-baseline">
                     {leading && <span className="text-slate-500">{leading}</span>}
-                    {hasMark
+                    {hasMark || hasPartHighlight
                       ? parts.map(({ text, partIndex }, index) =>
                           renderWord(
                             text,
                             `${wordKey}-${index}`,
                             markedWords?.get(`${wordIdx}-${partIndex}`),
+                            partIndex !== null &&
+                              (highlightedWords?.has(text.toLowerCase()) ?? false),
                           ),
                         )
-                      : renderWord(core, wordKey)}
+                      : renderWord(core, wordKey, undefined, coreIsHighlighted)}
                     {trailing && <span className="text-slate-500">{trailing}</span>}
                   </span>
                 );
