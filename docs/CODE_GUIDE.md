@@ -120,7 +120,24 @@ For every spoken turn, before the tutor answers: the phoneme model (`wav2vec2`) 
 | `llm_steps.py` | Gemini: transcribes the intended words |
 | `dictionary.py` | Reads Britfone from `data/dictionary/` |
 | `phonemes.py` | Converts Britfone and model symbols to one notation |
+| `soft_choices.py` | Declarative soft-probability fallback rules (`SoftChoiceRule`, `DEFAULT_SOFT_CHOICE_RULES`) for close runner-up sounds in `wav2vec2` |
 | `scoring.py` | Error of a word = wrong phonemes / phonemes of the word. Wrong if above 0.25. The sounds are split between the words locally, choosing the split with the fewest errors |
+
+#### Adding a soft-probability exception
+
+- Use `HEARD_EQUIVALENTS` in `phonemes.py` for unconditional symbol equivalences (when one symbol always counts as another).
+- Use `DEFAULT_SOFT_CHOICE_RULES` in `soft_choices.py` when `wav2vec2` frequently ranks a valid British target phoneme as a close runner-up behind another sound.
+- During CTC decoding (`decode_ctc`), if the target phoneme's frame probability reaches `min_share * peak_best`, the symbol becomes `"<winner>|<target>"`. `scoring.py` accepts any choice in the pipe-separated list, renders accepted choices in British dictionary symbols in `heard`, and preserves `"<winner>|<target>"` in `model_heard` for logs.
+- Before adding a rule, check real `wav2vec2` output with `experiments/try_phonetic_model.py`, then append a `SoftChoiceRule` to `DEFAULT_SOFT_CHOICE_RULES`:
+
+```python
+SoftChoiceRule(
+    phoneme="ɒ",
+    min_share=0.5,
+    when_winner="vowel",  # "vowel", "consonant", "any", or frozenset({"d", "v"})
+    reason="Why wav2vec2 confuses this sound and how it was verified.",
+)
+```
 
 ### `llm.py`, `prompts.py`, `config.py`, `db.py`
 

@@ -214,7 +214,9 @@ def test_decode_ctc_when_short_o_is_second_choice_keeps_it_if_close(
     tokens = {0: "<pad>", 1: vowel}
 
     # Act
-    symbols = decode_ctc([1, 1, 0], tokens, best=[0.1, best, 0.9], short_o=[short_o, 0.0, 0.8])
+    symbols = decode_ctc(
+        [1, 1, 0], tokens, best=[0.1, best, 0.9], candidates={"ɒ": [short_o, 0.0, 0.8]}
+    )
 
     # Assert
     assert symbols == [expected]

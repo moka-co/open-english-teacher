@@ -11,20 +11,22 @@ import logging
 import struct
 import threading
 import wave
+from collections.abc import Mapping, Sequence
 from itertools import accumulate, groupby
 from pathlib import Path
 from time import perf_counter
 from typing import Any, Protocol
 
-from open_english_teacher.pronunciation.phonemes import SECOND_CHOICE, VOWELS, from_model
+from open_english_teacher.pronunciation.soft_choices import (
+    DEFAULT_SOFT_CHOICE_RULES,
+    SoftChoiceRule,
+    attach_soft_choices,
+    rule_token_groups,
+)
 
 MODEL_NAME = "facebook/wav2vec2-xlsr-53-espeak-cv-ft"
 MODEL_SAMPLE_RATE = 16000
 BLANK_ID = 0
-SHORT_O = "ɒ"
-# The model is unsure about this vowel even with British voices, so a close second counts.
-# With half of the winner's probability, American voices (which say ɑ) are still refused.
-SHORT_O_MIN_SHARE = 0.5
 logger = logging.getLogger(__name__)
 
 
@@ -62,14 +64,15 @@ def decode_ctc(
     ids: list[int],
     tokens: dict[int, str],
     *,
-    best: list[float] | None = None,
-    short_o: list[float] | None = None,
+    best: Sequence[float] | None = None,
+    candidates: Mapping[str, Sequence[float]] | None = None,
+    rules: Sequence[SoftChoiceRule] = DEFAULT_SOFT_CHOICE_RULES,
 ) -> list[str]:
     """Greedy CTC decoding: merge repeated frames, then drop blanks and special tokens.
 
-    `best` and `short_o` are the probabilities, per frame, of the chosen symbol and of the
-    British short "o". A vowel that beats the short "o" only narrowly is returned with it,
-    as in "ɑ|ɒ".
+    `best` and `candidates` provide per-frame probabilities for the winning token and
+    any configured `SoftChoiceRule` target phonemes. When a rule matches, the runner-up
+    is attached as `"<winner>|<target>"`.
     """
     symbols: list[str] = []
     frame = 0
@@ -78,22 +81,24 @@ def decode_ctc(
         symbol = tokens[token_id]
         if token_id == BLANK_ID or symbol.startswith("<"):
             continue
-        if (
-            best
-            and short_o
-            and symbol[0] in VOWELS
-            and SHORT_O not in from_model(symbol)
-            and max(short_o[start:frame]) >= SHORT_O_MIN_SHARE * max(best[start:frame])
-        ):
-            symbol += SECOND_CHOICE + SHORT_O
-        symbols.append(symbol)
+        symbols.append(
+            attach_soft_choices(
+                symbol,
+                best=best,
+                candidates=candidates,
+                start=start,
+                end=frame,
+                rules=rules,
+            )
+        )
     return symbols
 
 
 class Wav2Vec2PhonemeRecognizer:
     """The Hugging Face phoneme model, loaded once on first use."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, rules: Sequence[SoftChoiceRule] = DEFAULT_SOFT_CHOICE_RULES) -> None:
+        self.rules = tuple(rules)
         self._loaded: tuple[Any, Any, dict[int, str]] | None = None
         self._lock = threading.Lock()
 
@@ -138,6 +143,14 @@ class Wav2Vec2PhonemeRecognizer:
             logits = model(**inputs).logits
         probabilities = logits[0].softmax(dim=-1)
         best, ids = probabilities.max(dim=-1)
-        short_o_ids = [i for i, token in tokens.items() if from_model(token) == (SHORT_O,)]
-        short_o = probabilities[:, short_o_ids].max(dim=-1).values
-        return decode_ctc(ids.tolist(), tokens, best=best.tolist(), short_o=short_o.tolist())
+        candidates = {
+            phoneme: probabilities[:, token_ids].max(dim=-1).values.tolist()
+            for phoneme, token_ids in rule_token_groups(tokens, self.rules).items()
+        }
+        return decode_ctc(
+            ids.tolist(),
+            tokens,
+            best=best.tolist(),
+            candidates=candidates,
+            rules=self.rules,
+        )
