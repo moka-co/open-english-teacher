@@ -104,9 +104,9 @@ A `word-performance` event is recorded for each spoken turn that could be scored
 
 | File | What is in it |
 | --- | --- |
-| `models.py` | `SentenceRecord`, `AttemptOutcome`, `MAX_SENTENCE_TRIES` (3), `FIRST_REVIEW_HOURS` (24) |
-| `repository.py` | `SentenceStore`: SQLite `sentences` CRUD, recent-sentence lookup, learned counts, and review scheduling |
-| `service.py` | `PracticeService`, `LLMSentenceGenerator`, `resolve_topic`, `select_next_topic`, `select_next_difficulty`, and 3-try evaluation |
+| `models.py` | `SentenceRecord`, `AttemptOutcome`, `FullAttemptScore`, `MAX_SENTENCE_TRIES` (3), `MAX_TRY_3_WRONG_RATIO` (0.25), `FIRST_REVIEW_HOURS` (24) |
+| `repository.py` | `SentenceStore`: SQLite `sentences` CRUD, recent-sentence lookup, learned counts, full-attempt history, and review scheduling |
+| `service.py` | `PracticeService`, `LLMSentenceGenerator`, `resolve_topic`, `select_next_topic`, `select_next_difficulty`, and best-of-3 full-reading evaluation (Tries 1–2 require 0 wrong words; Try 3 passes when the best full reading has at most 25% red checked words; partial readings never consume a try) |
 
 ### `pronunciation/`: how each word sounded
 

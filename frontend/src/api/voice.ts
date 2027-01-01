@@ -12,6 +12,8 @@ export interface VoiceChatResponse extends ChatResponse {
   audio_path: string;
   pronunciation_status?: "checked" | "no_english" | "unavailable";
   words?: WordScore[];
+  practice_passed?: boolean;
+  keep_practising?: string[];
 }
 
 export interface ModelsWarmupStatus {
@@ -25,6 +27,8 @@ export type VoiceStreamProgress =
       type: "scored";
       pronunciation_status: "checked" | "no_english" | "unavailable";
       words: WordScore[];
+      practice_passed?: boolean;
+      keep_practising?: string[];
     };
 
 export async function fetchModelsStatus(): Promise<ModelsWarmupStatus> {

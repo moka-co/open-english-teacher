@@ -255,6 +255,8 @@ class SessionStore:
         audio_path: str | None = None,
         examples: list[str] | None = None,
         words: list[Any] | None = None,
+        practice_passed: bool | None = None,
+        keep_practising: list[str] | None = None,
     ) -> None:
         """Append a chat message to the session's JSONL transcript."""
         path = self._session_file(session_id)
@@ -272,6 +274,10 @@ class SessionStore:
             record["examples"] = examples
         if words:
             record["words"] = [item.model_dump() for item in words]
+        if practice_passed is not None:
+            record["practice_passed"] = practice_passed
+        if keep_practising:
+            record["keep_practising"] = list(keep_practising)
         with path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
@@ -297,6 +303,14 @@ class SessionStore:
                 if isinstance(raw_words, list) and raw_words
                 else None
             )
+            raw_keep = event.get("keep_practising")
+            keep_practising = (
+                [item for item in raw_keep if isinstance(item, str)]
+                if isinstance(raw_keep, list) and raw_keep
+                else None
+            )
+            raw_passed = event.get("practice_passed")
+            practice_passed = raw_passed if isinstance(raw_passed, bool) else None
             messages.append(
                 SessionMessageItem(
                     role=role,
@@ -304,6 +318,8 @@ class SessionStore:
                     audio_path=event.get("audio_path"),
                     examples=examples,
                     words=words or None,
+                    practice_passed=practice_passed,
+                    keep_practising=keep_practising,
                 )
             )
         return messages

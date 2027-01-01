@@ -504,3 +504,39 @@ test("test_chat_thread_when_example_is_already_in_message_or_card_does_not_repea
   );
   expect(screen.queryByRole("button", { name: "Pronounce word: check" })).toBeNull();
 });
+
+test("test_chat_thread_when_sentence_passes_shows_passed_or_words_to_keep_practising", () => {
+  // Arrange
+  const cleanPass: ChatMessage = {
+    ...reading([], "audio/clean.wav"),
+    practice_passed: true,
+  };
+  const tryThreePass: ChatMessage = {
+    ...reading(["weather", "cold"], "audio/try3.wav"),
+    practice_passed: true,
+    keep_practising: ["weather", "cold"],
+  };
+
+  // Act
+  const { container } = render(
+    <ChatThread
+      messages={[
+        proposal,
+        cleanPass,
+        { role: "assistant", content: "Well done!" },
+        proposal,
+        tryThreePass,
+      ]}
+      isLoading={false}
+      error={null}
+    />,
+  );
+
+  // Assert
+  expect(screen.getByRole("button", { name: "Read aloud · Passed" })).toBeVisible();
+  expect(screen.getByText("Passed, 2 words to keep practising")).toBeVisible();
+  expect(screen.queryByText(/more .* to work on next/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "weather" }));
+  expect(screen.getByRole("group", { name: "Sounds in weather" })).toBeVisible();
+  expect(container.innerHTML).not.toMatch(/green|emerald|lime|teal/);
+});

@@ -129,12 +129,15 @@ class VoiceChatResponse(BaseModel):
     pronunciation_status: Literal["checked", "no_english", "unavailable"]
     words: list[WordScore] = Field(default_factory=list)
     examples: list[str] | None = None
+    practice_passed: bool | None = None
+    keep_practising: list[str] | None = None
 
     @model_serializer(mode="wrap")
     def _omit_missing_examples(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
         data = handler(self)
-        if self.examples is None:
-            data.pop("examples", None)
+        for optional_field in ("examples", "practice_passed", "keep_practising"):
+            if getattr(self, optional_field) is None:
+                data.pop(optional_field, None)
         return data
 
 

@@ -9,15 +9,45 @@ interface ScoredWordsStripProps {
   audioPath?: string;
   audioUrl?: string;
   sessionId?: number | null;
+  passed?: boolean;
+  keepPractising?: string[];
+}
+
+export function formatPassStatus(keepPractising?: string[]): string {
+  const count = keepPractising?.length ?? 0;
+  if (count === 0) {
+    return "Passed";
+  }
+  return `Passed, ${count} ${count === 1 ? "word" : "words"} to keep practising`;
 }
 
 /** What the student said. Click a wrong word to compare its sounds. */
-export function ScoredWordsStrip({ words, audioPath, audioUrl, sessionId }: ScoredWordsStripProps) {
+export function ScoredWordsStrip({
+  words,
+  audioPath,
+  audioUrl,
+  sessionId,
+  passed = false,
+  keepPractising,
+}: ScoredWordsStripProps) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
-  const activeBlock = getActiveCorrectionBlock(words);
-  const activeWrong = new Set(activeBlock?.wrongIndices ?? []);
-  const laterCount = words.filter((item) => item.wrong).length - activeWrong.size;
+  const keepSet = new Set((keepPractising ?? []).map((item) => item.toLowerCase()));
+  const activeBlock = passed ? null : getActiveCorrectionBlock(words);
+  const activeWrong = new Set(
+    passed
+      ? words
+          .map((item, index) => (item.wrong && keepSet.has(item.word.toLowerCase()) ? index : -1))
+          .filter((index) => index >= 0)
+      : (activeBlock?.wrongIndices ?? []),
+  );
+  const laterCount = passed ? 0 : words.filter((item) => item.wrong).length - activeWrong.size;
   const openWord = openIndex !== null && activeWrong.has(openIndex) ? words[openIndex] : null;
+  const highlightedWords = new Set(
+    Array.from(activeWrong, (index) => words[index].word.toLowerCase()),
+  );
+  const earlierOnly = passed
+    ? (keepPractising ?? []).filter((word) => !highlightedWords.has(word.toLowerCase()))
+    : [];
 
   const renderWords = (from: number, to: number) =>
     words.slice(from, to).map((item, offset) => {
@@ -48,6 +78,12 @@ export function ScoredWordsStrip({ words, audioPath, audioUrl, sessionId }: Scor
       aria-label="Pronunciation word scores"
       className="max-w-xl rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm leading-relaxed text-slate-700 shadow-xs"
     >
+      {passed && (
+        <p className="mb-1.5 text-xs font-semibold text-blue-700">
+          {formatPassStatus(keepPractising)}
+          {earlierOnly.length > 0 ? ` (${earlierOnly.join(", ")})` : null}
+        </p>
+      )}
       {activeBlock ? (
         <>
           {renderWords(0, activeBlock.startIndex)}

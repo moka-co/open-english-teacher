@@ -3,11 +3,12 @@ from __future__ import annotations
 import json
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from open_english_teacher.config import Difficulty
 
 MAX_SENTENCE_TRIES = 3
+MAX_TRY_3_WRONG_RATIO = 0.25
 FIRST_REVIEW_HOURS = 24
 RECENT_SENTENCES_LIMIT = 20
 REVIEW_INTERVAL_HOURS: tuple[int, ...] = (24, 48, 72, 168, 336)
@@ -49,14 +50,35 @@ class CurrentPractice(BaseModel):
     max_attempts: int
 
 
+class FullAttemptScore(BaseModel):
+    """Word-level accuracy summary of one full reading of a practice sentence."""
+
+    attempt: int
+    checked_count: int
+    wrong_count: int
+    wrong_words: list[str] = Field(default_factory=list)
+
+    @property
+    def wrong_ratio(self) -> float:
+        if self.checked_count <= 0:
+            return 0.0
+        return self.wrong_count / self.checked_count
+
+    def within_try_3_limit(self, max_ratio: float = MAX_TRY_3_WRONG_RATIO) -> bool:
+        if self.checked_count <= 0:
+            return True
+        return self.wrong_count <= self.checked_count * max_ratio
+
+
 class AttemptOutcome(BaseModel):
     """Result of evaluating one spoken attempt against an active practice sentence."""
 
     sentence: SentenceRecord
-    attempt_number: int
+    attempt_number: int | None
     max_tries: int = MAX_SENTENCE_TRIES
     status: Literal["passed", "retry", "moved_to_review"]
     remaining_tries: int
+    keep_practising: list[str] = Field(default_factory=list)
 
 
 class ReviewOutcome(BaseModel):

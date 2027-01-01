@@ -183,6 +183,8 @@ def create_voice_router(
                     sentence=active_sentence.text if active_sentence is not None else None,
                 )
             practice_note: str | None = None
+            practice_passed: bool | None = None
+            keep_practising: list[str] | None = None
             if report.status == "checked":
                 active_word_store.record_scores(report.words, session_id=session_id)
                 sentence_id_for_log: int | None = None
@@ -221,6 +223,9 @@ def create_voice_router(
                     topic_for_log = active_sentence.topic
                     attempt_for_log = outcome.attempt_number
                     source_for_log = "practice"
+                    if outcome.status == "passed":
+                        practice_passed = True
+                        keep_practising = outcome.keep_practising or None
                 event_logger.log_word_performance(
                     WordPerformanceEvent(
                         session_id=session_id,
@@ -239,14 +244,16 @@ def create_voice_router(
                     )
                 )
 
-            yield (
-                "scored",
-                {
-                    "type": "scored",
-                    "pronunciation_status": report.status,
-                    "words": [score.model_dump() for score in report.words],
-                },
-            )
+            scored_payload: dict[str, object] = {
+                "type": "scored",
+                "pronunciation_status": report.status,
+                "words": [score.model_dump() for score in report.words],
+            }
+            if practice_passed is not None:
+                scored_payload["practice_passed"] = practice_passed
+            if keep_practising is not None:
+                scored_payload["keep_practising"] = keep_practising
+            yield ("scored", scored_payload)
 
             voice_prompt = (
                 f"{load_prompt('voice_turn', level='B2 First')}\n\n"
@@ -288,6 +295,8 @@ def create_voice_router(
                     user_text,
                     audio_path=audio_path,
                     words=report.words or None,
+                    practice_passed=practice_passed,
+                    keep_practising=keep_practising,
                 )
                 if reply_text:
                     session_store.append_message(
@@ -304,6 +313,8 @@ def create_voice_router(
                     pronunciation_status=report.status,
                     words=report.words,
                     examples=examples,
+                    practice_passed=practice_passed,
+                    keep_practising=keep_practising,
                 ),
             )
 

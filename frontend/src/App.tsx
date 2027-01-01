@@ -286,8 +286,20 @@ export default function App() {
               audio_path: event.audio_path,
               audio_url: undefined,
             });
-          } else if (event.type === "scored" && event.words.length > 0) {
-            patchPendingUser({ words: event.words });
+          } else if (event.type === "scored") {
+            const patch: Partial<ChatMessage> = {};
+            if (event.words.length > 0) {
+              patch.words = event.words;
+            }
+            if (event.practice_passed !== undefined) {
+              patch.practice_passed = event.practice_passed;
+            }
+            if (event.keep_practising !== undefined) {
+              patch.keep_practising = event.keep_practising;
+            }
+            if (Object.keys(patch).length > 0) {
+              patchPendingUser(patch);
+            }
           }
         },
       );
@@ -302,6 +314,8 @@ export default function App() {
                 audio_path: data.audio_path,
                 audio_url: undefined,
                 words: data.words?.length ? data.words : msg.words,
+                practice_passed: data.practice_passed ?? msg.practice_passed,
+                keep_practising: data.keep_practising ?? msg.keep_practising,
               }
             : msg,
         );

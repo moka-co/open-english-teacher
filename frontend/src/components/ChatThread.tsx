@@ -7,7 +7,7 @@ import { LastSessionBanner } from "./LastSessionBanner";
 import { MarkdownMessage } from "./MarkdownMessage";
 import { plainText, PronunciationExamples } from "./PronunciationExamples";
 import { ReplayButton } from "./ReplayButton";
-import { ScoredWordsStrip } from "./ScoredWordsStrip";
+import { formatPassStatus, ScoredWordsStrip } from "./ScoredWordsStrip";
 
 interface ChatThreadProps {
   messages: ChatMessage[];
@@ -25,9 +25,24 @@ interface ChatThreadProps {
 }
 
 /** A reading whose result is on the practice card or outdated, kept to one line. */
-function ReadingSummary({ words, children }: { words: WordScore[]; children: ReactNode }) {
+function ReadingSummary({
+  words,
+  passed = false,
+  keepPractising,
+  children,
+}: {
+  words: WordScore[];
+  passed?: boolean;
+  keepPractising?: string[];
+  children: ReactNode;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const count = words.filter((item) => item.wrong).length;
+  const label = passed
+    ? formatPassStatus(keepPractising)
+    : count === 0
+      ? "all words clear"
+      : `${count} ${count === 1 ? "word" : "words"} to improve`;
   return (
     <div className="flex flex-col items-end gap-1.5">
       <button
@@ -36,8 +51,7 @@ function ReadingSummary({ words, children }: { words: WordScore[]; children: Rea
         onClick={() => setIsOpen(!isOpen)}
         className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 transition hover:border-blue-300 hover:text-blue-700"
       >
-        Read aloud ·{" "}
-        {count === 0 ? "all words clear" : `${count} ${count === 1 ? "word" : "words"} to improve`}
+        Read aloud · {label}
       </button>
       {isOpen && children}
     </div>
@@ -51,8 +65,16 @@ function isAlreadyShown(example: string, previous: ChatMessage | undefined): boo
     return false;
   }
   const text = plainText(example);
+  const keepSet = previous?.practice_passed
+    ? new Set((previous.keep_practising ?? []).map((item) => item.toLowerCase()))
+    : null;
   return (
-    words.some((item) => item.wrong && [item.word, item.example].includes(text)) ||
+    words.some(
+      (item) =>
+        item.wrong &&
+        (!keepSet || keepSet.has(item.word.toLowerCase())) &&
+        [item.word, item.example].includes(text),
+    ) ||
     (containsReading(example, words) && text.split(" ").length === words.length)
   );
 }
@@ -154,6 +176,8 @@ export function ChatThread({
                 audioPath={message.audio_path}
                 audioUrl={message.audio_url}
                 sessionId={sessionId}
+                passed={message.practice_passed}
+                keepPractising={message.keep_practising}
               />
             );
             return (
@@ -172,7 +196,13 @@ export function ChatThread({
                     />
                   )}
                   {words && isOldReading ? (
-                    <ReadingSummary words={words}>{strip}</ReadingSummary>
+                    <ReadingSummary
+                      words={words}
+                      passed={message.practice_passed}
+                      keepPractising={message.keep_practising}
+                    >
+                      {strip}
+                    </ReadingSummary>
                   ) : strip ? (
                     strip
                   ) : (

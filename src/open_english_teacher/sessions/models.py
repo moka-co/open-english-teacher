@@ -43,6 +43,8 @@ class SessionMessageItem(BaseModel):
     audio_path: str | None = None
     examples: list[str] | None = None
     words: list[WordScore] | None = None
+    practice_passed: bool | None = None
+    keep_practising: list[str] | None = None
 
     @model_serializer(mode="wrap")
     def _omit_missing_optional_fields(

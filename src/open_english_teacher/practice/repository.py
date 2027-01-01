@@ -5,7 +5,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from open_english_teacher.config import Difficulty
+from open_english_teacher.config import DEFAULT_WRONG_WORD_THRESHOLD, Difficulty
 from open_english_teacher.db import init_db
 from open_english_teacher.logging.events import utc_now_iso
 from open_english_teacher.practice.models import (
@@ -13,8 +13,10 @@ from open_english_teacher.practice.models import (
     MAX_REVIEW_ATTEMPTS_PER_DAY,
     RECENT_SENTENCES_LIMIT,
     REVIEW_INTERVAL_HOURS,
+    FullAttemptScore,
     SentenceRecord,
 )
+from open_english_teacher.pronunciation.scoring import WORD_PATTERN
 
 
 class SentenceStore:
@@ -226,11 +228,24 @@ class SentenceStore:
             assert row is not None
             return self._row_to_record(row)
 
-    def count_attempts(self, session_id: int, sentence_id: int) -> int:
+    def list_full_attempts(
+        self,
+        session_id: int,
+        sentence_id: int,
+        *,
+        expected_text: str | None = None,
+        wrong_threshold: float = DEFAULT_WRONG_WORD_THRESHOLD,
+    ) -> list[FullAttemptScore]:
+        """Return scored full readings for a practice sentence in chronological order."""
+        target_text = expected_text
+        if target_text is None:
+            record = self.get_sentence(sentence_id)
+            target_text = record.text if record is not None else ""
         log_path = self.sessions_dir / f"session_{session_id}.jsonl"
         if not log_path.is_file():
-            return 0
-        count = 0
+            return []
+
+        results: list[FullAttemptScore] = []
         for line in log_path.read_text(encoding="utf-8").split("\n"):
             stripped = line.strip()
             if not stripped:
@@ -240,11 +255,30 @@ class SentenceStore:
             except json.JSONDecodeError:
                 continue
             if (
-                event.get("event_type") == "word-performance"
-                and event.get("sentence_id") == sentence_id
+                event.get("event_type") != "word-performance"
+                or event.get("sentence_id") != sentence_id
+                or event.get("source") == "review"
+                or event.get("attempt") is None
             ):
-                count += 1
-        return count
+                continue
+            spoken_text = str(event.get("sentence", ""))
+            if target_text and not _contains_all_expected_words(target_text, spoken_text):
+                continue
+            raw_scores = event.get("word_scores")
+            entries = _parse_word_scores(raw_scores) if isinstance(raw_scores, dict) else []
+            wrong_tokens = [word for word, err in entries if err > wrong_threshold]
+            results.append(
+                FullAttemptScore(
+                    attempt=len(results) + 1,
+                    checked_count=len(entries),
+                    wrong_count=len(wrong_tokens),
+                    wrong_words=list(dict.fromkeys(wrong_tokens)),
+                )
+            )
+        return results
+
+    def count_attempts(self, session_id: int, sentence_id: int) -> int:
+        return len(self.list_full_attempts(session_id, sentence_id))
 
     def count_review_attempts_today(
         self,
@@ -385,3 +419,28 @@ class SentenceStore:
             ).fetchone()
             assert row is not None
             return self._row_to_record(row)
+
+
+def _contains_all_expected_words(expected_text: str, spoken_text: str) -> bool:
+    expected_words = WORD_PATTERN.findall(expected_text.replace("’", "'").lower())
+    if not expected_words:
+        return False
+    spoken_iter = iter(WORD_PATTERN.findall(spoken_text.replace("’", "'").lower()))
+    return all(any(sw == ew for sw in spoken_iter) for ew in expected_words)
+
+
+def _parse_word_scores(raw_scores: dict[str, object]) -> list[tuple[str, float]]:
+    parsed: list[tuple[int, str, float]] = []
+    for fallback_idx, (key, value) in enumerate(raw_scores.items()):
+        if not isinstance(value, (int, float)):
+            continue
+        pos_str, sep, word = str(key).partition(":")
+        if sep and pos_str.isdigit():
+            pos = int(pos_str)
+            clean_word = word
+        else:
+            pos = fallback_idx
+            clean_word = str(key)
+        parsed.append((pos, clean_word, float(value)))
+    parsed.sort(key=lambda item: item[0])
+    return [(word, err) for _, word, err in parsed]

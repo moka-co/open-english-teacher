@@ -21,6 +21,10 @@ export interface ChatMessage {
   examples?: string[];
   /** Per-word pronunciation scores for spoken user turns. */
   words?: WordScore[];
+  /** True when this reading passed the active practice sentence. */
+  practice_passed?: boolean;
+  /** Words from the best full reading to keep practising on a Try-3 pass. */
+  keep_practising?: string[];
 }
 
 export interface ChatResponse {

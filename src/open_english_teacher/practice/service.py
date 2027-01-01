@@ -25,6 +25,7 @@ from open_english_teacher.practice.models import (
     REVIEW_SESSION_MIX_RATIO,
     AttemptOutcome,
     CurrentPractice,
+    FullAttemptScore,
     ReviewOutcome,
     SentenceRecord,
     review_step_label,
@@ -385,17 +386,50 @@ class PracticeService:
         report: PronunciationReport,
         now: datetime | None = None,
     ) -> tuple[AttemptOutcome, str]:
-        attempt_number = self.sentence_store.count_attempts(session_id, sentence.id) + 1
+        prior_readings = self.sentence_store.list_full_attempts(
+            session_id,
+            sentence.id,
+            expected_text=sentence.text,
+            wrong_threshold=self.settings.wrong_word_threshold,
+        )
+        prior_tries = len(prior_readings)
         wrong_words = list(dict.fromkeys(w.word for w in report.words if w.wrong))
         full_spoken = is_full_sentence_spoken(sentence.text, report.words)
 
-        if not wrong_words and full_spoken:
+        if not full_spoken:
+            updated = self.sentence_store.update_wrong_words(sentence.id, wrong_words)
+            remaining = max(1, MAX_SENTENCE_TRIES - prior_tries)
+            outcome = AttemptOutcome(
+                sentence=updated,
+                attempt_number=None,
+                status="retry",
+                remaining_tries=remaining,
+            )
+            if wrong_words:
+                note = (
+                    f'Practice status: Incomplete reading on "{sentence.text}". Correct ONLY the '
+                    "MISPRONOUNCED words in the active block above (at most 3 words) and "
+                    "naturally encourage the student to read the whole sentence aloud. Do NOT "
+                    "mention attempt numbers or how many tries remain."
+                )
+            else:
+                note = (
+                    "Practice status: Incomplete reading — the spoken part had no pronunciation "
+                    f'errors, so encourage the student naturally to read all of "{sentence.text}" '
+                    "aloud. Do NOT mention attempt numbers or how many tries remain."
+                )
+            return outcome, note
+
+        attempt_number = prior_tries + 1
+
+        if not wrong_words:
             updated = self.sentence_store.mark_passed(sentence.id)
             outcome = AttemptOutcome(
                 sentence=updated,
                 attempt_number=attempt_number,
                 status="passed",
                 remaining_tries=0,
+                keep_practising=[],
             )
             note = (
                 f'Practice status: The student pronounced "{sentence.text}" clearly with no '
@@ -405,6 +439,38 @@ class PracticeService:
             return outcome, note
 
         if attempt_number >= MAX_SENTENCE_TRIES:
+            checked = [w for w in report.words if w.error is not None]
+            current_reading = FullAttemptScore(
+                attempt=attempt_number,
+                checked_count=len(checked),
+                wrong_count=sum(1 for w in checked if w.wrong),
+                wrong_words=wrong_words,
+            )
+            best = min(
+                [*prior_readings, current_reading],
+                key=lambda reading: (reading.wrong_ratio, -reading.attempt),
+            )
+            if best.within_try_3_limit():
+                updated = self.sentence_store.mark_passed(sentence.id)
+                keep_practising = best.wrong_words
+                words_to_name = ", ".join(keep_practising[:3])
+                outcome = AttemptOutcome(
+                    sentence=updated,
+                    attempt_number=attempt_number,
+                    status="passed",
+                    remaining_tries=0,
+                    keep_practising=keep_practising,
+                )
+                note = (
+                    f'Practice status: The student passed "{sentence.text}". Congratulate warmly '
+                    "on passing, do NOT say there were no pronunciation errors, and name ONLY "
+                    f"these words to keep practising (at most 3): {words_to_name}. Do NOT ask them "
+                    "to repeat this sentence again, do NOT mention attempt numbers, limits, or "
+                    "percentages, and ask naturally if they are ready for a fresh phrase — wait "
+                    "for their reply before calling generate_exercise_phrase."
+                )
+                return outcome, note
+
             persisted_wrong = wrong_words or WORD_PATTERN.findall(
                 sentence.text.replace("’", "'").lower()
             )
@@ -438,19 +504,12 @@ class PracticeService:
             status="retry",
             remaining_tries=remaining,
         )
-        if wrong_words:
-            note = (
-                f'Practice status: Retry on "{sentence.text}". Correct ONLY the MISPRONOUNCED '
-                "words in the active block above (at most 3 words) and naturally invite the "
-                "student to read the sentence aloud again. Do NOT mention attempt numbers or "
-                "how many tries remain."
-            )
-        else:
-            note = (
-                "Practice status: Incomplete reading — the spoken part had no pronunciation "
-                f'errors, so encourage the student naturally to read all of "{sentence.text}" '
-                "aloud. Do NOT mention attempt numbers or how many tries remain."
-            )
+        note = (
+            f'Practice status: Retry on "{sentence.text}". Correct ONLY the MISPRONOUNCED '
+            "words in the active block above (at most 3 words) and naturally invite the "
+            "student to read the sentence aloud again. Do NOT mention attempt numbers or "
+            "how many tries remain."
+        )
         return outcome, note
 
     def evaluate_review_attempt(

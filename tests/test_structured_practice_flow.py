@@ -287,3 +287,318 @@ def test_voice_chat_when_second_try_has_no_errors_marks_sentence_passed(
     assert updated.wrong_words is None
     assert updated.review_step is None
     assert sentence_store.get_active_sentence(session.id) is None
+
+
+def test_voice_chat_when_try_one_or_two_within_twenty_five_percent_wrong_still_requires_retry(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    session_store = SessionStore(data_dir=tmp_path)
+    session = session_store.get_or_create_active_session()
+    sentence_store = SentenceStore(data_dir=tmp_path)
+    sentence = sentence_store.create_sentence(
+        session_id=session.id,
+        topic="travel and holidays",
+        text="alpha beta gamma delta",
+        difficulty="easy",
+    )
+    words = ["alpha", "beta", "gamma", "delta"]
+    reports = [_wrong_report(words, {0}), _wrong_report(words, {1})]
+    fake_model = _ToolCallingFakeModel(
+        responses=[AIMessage(content="Try alpha again."), AIMessage(content="Try beta again.")]
+    )
+    app = create_app(
+        data_dir=tmp_path,
+        tutor_model=fake_model,
+        pronunciation_checker=_SequencePronunciationChecker(reports),
+    )
+    client = TestClient(app)
+    audio_b64 = base64.b64encode(_make_wav_bytes()).decode("ascii")
+
+    # Act
+    r1 = client.post("/api/voice/chat", json={"session_id": session.id, "audio_base64": audio_b64})
+    c1 = client.get("/api/practice/current", params={"session_id": session.id}).json()
+    r2 = client.post("/api/voice/chat", json={"session_id": session.id, "audio_base64": audio_b64})
+    c2 = client.get("/api/practice/current", params={"session_id": session.id}).json()
+
+    # Assert
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert "practice_passed" not in r1.json()
+    assert "practice_passed" not in r2.json()
+    assert c1["sentence"]["attempt"] == 2
+    assert c2["sentence"]["attempt"] == 3
+    updated = sentence_store.get_sentence(sentence.id)
+    assert updated is not None
+    assert updated.passed == 0
+    assert updated.review_step is None
+
+
+def test_voice_chat_when_try_three_has_exactly_twenty_five_percent_wrong_passes_and_names_words_to_practise(  # noqa: E501
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    session_store = SessionStore(data_dir=tmp_path)
+    session = session_store.get_or_create_active_session()
+    sentence_store = SentenceStore(data_dir=tmp_path)
+    words = [f"w{i}" for i in range(1, 9)]
+    sentence = sentence_store.create_sentence(
+        session_id=session.id,
+        topic="travel and holidays",
+        text=" ".join(words),
+        difficulty="medium",
+    )
+    reports = [
+        _wrong_report(words, {0, 1, 2}),
+        _wrong_report(words, {0, 1, 2}),
+        _wrong_report(words, {0, 1}),
+    ]
+    fake_model = _ToolCallingFakeModel(
+        responses=[
+            AIMessage(content="Try again."),
+            AIMessage(content="Try again."),
+            AIMessage(content="Well done!"),
+        ],
+        recorded_prompts=[],
+    )
+    app = create_app(
+        data_dir=tmp_path,
+        tutor_model=fake_model,
+        pronunciation_checker=_SequencePronunciationChecker(reports),
+    )
+    client = TestClient(app)
+    audio_b64 = base64.b64encode(_make_wav_bytes()).decode("ascii")
+
+    # Act
+    r1 = client.post("/api/voice/chat", json={"session_id": session.id, "audio_base64": audio_b64})
+    r2 = client.post("/api/voice/chat", json={"session_id": session.id, "audio_base64": audio_b64})
+    r3 = client.post("/api/voice/chat", json={"session_id": session.id, "audio_base64": audio_b64})
+
+    # Assert
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert r3.status_code == 200
+    assert r3.json()["practice_passed"] is True
+    assert r3.json()["keep_practising"] == ["w1", "w2"]
+    updated = sentence_store.get_sentence(sentence.id)
+    assert updated is not None
+    assert updated.passed == 1
+    assert updated.review_step is None
+    assert sentence_store.get_active_sentence(session.id) is None
+
+    p3 = fake_model.recorded_prompts[-1]
+    assert "w1, w2" in p3
+    assert "do not say there were no pronunciation errors" in p3.lower()
+    assert "25%" not in p3
+    assert "attempt 3 of 3" not in p3.lower()
+    assert "try 3" not in p3.lower()
+
+
+def test_voice_chat_when_best_reading_is_just_above_twenty_five_percent_moves_sentence_to_review(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    session_store = SessionStore(data_dir=tmp_path)
+    session = session_store.get_or_create_active_session()
+    sentence_store = SentenceStore(data_dir=tmp_path)
+    words = [f"w{i}" for i in range(1, 8)]
+    sentence = sentence_store.create_sentence(
+        session_id=session.id,
+        topic="travel and holidays",
+        text=" ".join(words),
+        difficulty="medium",
+    )
+    reports = [
+        _wrong_report(words, {0, 1, 2}),
+        _wrong_report(words, {0, 1}),
+        _wrong_report(words, {0, 1, 2, 3}),
+    ]
+    fake_model = _ToolCallingFakeModel(
+        responses=[
+            AIMessage(content="Try again."),
+            AIMessage(content="Try again."),
+            AIMessage(content="Wrap up."),
+        ]
+    )
+    app = create_app(
+        data_dir=tmp_path,
+        tutor_model=fake_model,
+        pronunciation_checker=_SequencePronunciationChecker(reports),
+    )
+    client = TestClient(app)
+    audio_b64 = base64.b64encode(_make_wav_bytes()).decode("ascii")
+
+    # Act
+    for _ in range(2):
+        client.post("/api/voice/chat", json={"session_id": session.id, "audio_base64": audio_b64})
+    r3 = client.post("/api/voice/chat", json={"session_id": session.id, "audio_base64": audio_b64})
+
+    # Assert
+    assert r3.status_code == 200
+    assert "practice_passed" not in r3.json()
+    updated = sentence_store.get_sentence(sentence.id)
+    assert updated is not None
+    assert updated.passed == 0
+    assert updated.review_step == 0
+
+
+def test_voice_chat_when_earlier_try_is_best_full_reading_passes_on_try_three_with_earlier_words(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    session_store = SessionStore(data_dir=tmp_path)
+    session = session_store.get_or_create_active_session()
+    sentence_store = SentenceStore(data_dir=tmp_path)
+    words = [f"w{i}" for i in range(1, 9)]
+    sentence = sentence_store.create_sentence(
+        session_id=session.id,
+        topic="travel and holidays",
+        text=" ".join(words),
+        difficulty="medium",
+    )
+    reports = [
+        _wrong_report(words, {0, 1, 2}),
+        _wrong_report(words, {1}),
+        _wrong_report(words, {2, 3, 4, 5}),
+    ]
+    fake_model = _ToolCallingFakeModel(
+        responses=[
+            AIMessage(content="Try again."),
+            AIMessage(content="One more try."),
+            AIMessage(content="Nice job!"),
+        ],
+        recorded_prompts=[],
+    )
+    app = create_app(
+        data_dir=tmp_path,
+        tutor_model=fake_model,
+        pronunciation_checker=_SequencePronunciationChecker(reports),
+    )
+    client = TestClient(app)
+    audio_b64 = base64.b64encode(_make_wav_bytes()).decode("ascii")
+
+    # Act
+    client.post("/api/voice/chat", json={"session_id": session.id, "audio_base64": audio_b64})
+    client.post("/api/voice/chat", json={"session_id": session.id, "audio_base64": audio_b64})
+    after_try_2 = sentence_store.get_sentence(sentence.id)
+    r3 = client.post("/api/voice/chat", json={"session_id": session.id, "audio_base64": audio_b64})
+
+    # Assert
+    assert after_try_2 is not None and after_try_2.passed == 0
+    assert r3.status_code == 200
+    assert r3.json()["practice_passed"] is True
+    assert r3.json()["keep_practising"] == ["w2"]
+    updated = sentence_store.get_sentence(sentence.id)
+    assert updated is not None
+    assert updated.passed == 1
+    assert updated.review_step is None
+    assert "w2" in fake_model.recorded_prompts[-1]
+
+    resumed = client.get("/api/sessions/current").json()
+    try_3_user_msg = [m for m in resumed["messages"] if m["role"] == "user"][-1]
+    assert try_3_user_msg["practice_passed"] is True
+    assert try_3_user_msg["keep_practising"] == ["w2"]
+
+
+def test_voice_chat_when_partial_reading_spoken_gives_feedback_without_using_a_try(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    session_store = SessionStore(data_dir=tmp_path)
+    session = session_store.get_or_create_active_session()
+    sentence_store = SentenceStore(data_dir=tmp_path)
+    words = ["alpha", "beta", "gamma", "delta", "epsilon"]
+    sentence = sentence_store.create_sentence(
+        session_id=session.id,
+        topic="travel and holidays",
+        text=" ".join(words),
+        difficulty="easy",
+    )
+    reports = [
+        _wrong_report(words, {0, 1}),
+        _wrong_report(["alpha", "beta", "gamma"], {0}),
+        _wrong_report(["delta", "epsilon"], set()),
+    ]
+    fake_model = _ToolCallingFakeModel(
+        responses=[
+            AIMessage(content="Try again."),
+            AIMessage(content="Check alpha and read the whole sentence."),
+            AIMessage(content="Good start, now read the whole sentence."),
+        ],
+        recorded_prompts=[],
+    )
+    app = create_app(
+        data_dir=tmp_path,
+        tutor_model=fake_model,
+        pronunciation_checker=_SequencePronunciationChecker(reports),
+    )
+    client = TestClient(app)
+    audio_b64 = base64.b64encode(_make_wav_bytes()).decode("ascii")
+
+    # Act
+    for _ in range(3):
+        res = client.post(
+            "/api/voice/chat", json={"session_id": session.id, "audio_base64": audio_b64}
+        )
+        assert res.status_code == 200
+
+    # Assert
+    current = client.get("/api/practice/current", params={"session_id": session.id}).json()
+    assert current["sentence"]["attempt"] == 2
+    updated = sentence_store.get_sentence(sentence.id)
+    assert updated is not None
+    assert updated.passed == 0
+    assert updated.review_step is None
+    assert "incomplete reading" in fake_model.recorded_prompts[1].lower()
+    assert "incomplete reading" in fake_model.recorded_prompts[2].lower()
+
+    session_events = [
+        json.loads(line)
+        for line in (tmp_path / "sessions" / f"session_{session.id}.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+        if line.strip()
+    ]
+    wp_events = [e for e in session_events if e.get("event_type") == "word-performance"]
+    assert [e.get("attempt") for e in wp_events] == [1, None, None]
+
+
+def test_voice_chat_when_no_full_reading_at_all_across_three_recordings_stays_on_try_one(
+    tmp_path: Path,
+) -> None:
+    # Arrange
+    session_store = SessionStore(data_dir=tmp_path)
+    session = session_store.get_or_create_active_session()
+    sentence_store = SentenceStore(data_dir=tmp_path)
+    sentence = sentence_store.create_sentence(
+        session_id=session.id,
+        topic="travel and holidays",
+        text="alpha beta gamma delta epsilon",
+        difficulty="easy",
+    )
+    reports = [_wrong_report(["alpha", "beta", "gamma"], set()) for _ in range(3)]
+    fake_model = _ToolCallingFakeModel(
+        responses=[AIMessage(content="Read all of it.") for _ in range(3)]
+    )
+    app = create_app(
+        data_dir=tmp_path,
+        tutor_model=fake_model,
+        pronunciation_checker=_SequencePronunciationChecker(reports),
+    )
+    client = TestClient(app)
+    audio_b64 = base64.b64encode(_make_wav_bytes()).decode("ascii")
+
+    # Act
+    for _ in range(2):
+        client.post("/api/voice/chat", json={"session_id": session.id, "audio_base64": audio_b64})
+    r3 = client.post("/api/voice/chat", json={"session_id": session.id, "audio_base64": audio_b64})
+
+    # Assert
+    assert r3.status_code == 200
+    assert "practice_passed" not in r3.json()
+    current = client.get("/api/practice/current", params={"session_id": session.id}).json()
+    assert current["sentence"]["attempt"] == 1
+    updated = sentence_store.get_sentence(sentence.id)
+    assert updated is not None
+    assert updated.passed == 0
+    assert updated.review_step is None
